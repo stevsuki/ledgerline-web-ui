@@ -1,137 +1,109 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
-import type { Metadata } from "next";
 
+import { LedgerExport } from "@/components/settings/ledger-export";
+import { PasswordForm } from "@/components/settings/password-form";
+import { ProfileForm } from "@/components/settings/profile-form";
+import { TwoFactorPanel } from "@/components/settings/two-factor-panel";
 import { AppScreen } from "@/components/shell/app-screen";
+import { LanguageSegment } from "@/components/shell/language-control";
 import { ThemeSegment } from "@/components/shell/theme-controls";
-import { ActionButton } from "@/components/ui/action-button";
-import { SelectField, TextField, ToggleRow } from "@/components/ui/form";
-import { Icon } from "@/components/ui/icon";
-import { FieldGrid, ScreenStack, SplitGrid } from "@/components/ui/layout";
+import { ScreenStack, SplitGrid } from "@/components/ui/layout";
 import { SectionPanel } from "@/components/ui/panel";
 import { Avatar } from "@/components/ui/primitives";
-import {
-  EXPORT_FORMATS,
-  PASSWORD_ROW,
-  PREFERENCE_FIELDS,
-  PROFILE,
-  SECURITY_TOGGLES,
-} from "@/lib/data/settings";
-import { PAGE_META, WORKSPACE } from "@/lib/nav";
+import { canReadMenu } from "@/lib/access/menus";
+import { fetchTwoFactorStatus } from "@/lib/api/auth";
+import { requireAccessToken, requireProfile } from "@/lib/auth/session";
+import { RANGE_FILTER_OPTIONS } from "@/lib/data/transactions";
+import { formatSince, isoDayOf, todayInJakarta } from "@/lib/dates";
+import { PAGE_META } from "@/lib/nav";
 import { THEME_COOKIE, parseTheme } from "@/lib/preferences";
+import type { Translate } from "@/lib/i18n/translate";
+import { titled } from "@/lib/i18n/metadata";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: PAGE_META.settings.title };
+export const generateMetadata = titled(PAGE_META.settings.title);
+
+/** The export is the ledger's, so it is offered to whoever may read the ledger. */
+const TRANSACTIONS_MENU = "transactions";
+
+/** "Changed 6 days ago"; the first password counts as a change. */
+function passwordLine(t: Translate, changedAt: string): string {
+  const day = isoDayOf(changedAt);
+  return day ? t("Changed {day}", { day: formatSince(t, day, todayInJakarta()) }) : t("Set");
+}
 
 export default async function SettingsPage() {
-  const store = await cookies();
+  const t = await getT();
+  const { user, menus } = await requireProfile();
+  const [store, twoFactor] = await Promise.all([
+    cookies(),
+    fetchTwoFactorStatus(await requireAccessToken()),
+  ]);
   const theme = parseTheme(store.get(THEME_COOKIE)?.value);
 
   return (
     <AppScreen
-      title={PAGE_META.settings.title}
-      subtitle={PAGE_META.settings.subtitle}
+      title={t(PAGE_META.settings.title)}
+      subtitle={t(PAGE_META.settings.subtitle)}
     >
       <ScreenStack>
         <SplitGrid minWidth={320} ratio={1}>
           <div className="flex flex-col gap-6">
-            <SectionPanel title="Profile" bodyClassName="mt-4">
+            <SectionPanel title={t("Profile")} bodyClassName="mt-4">
               <div className="flex items-center gap-3.5">
-                <Avatar name={WORKSPACE.signedInAs} size={48} highlight />
+                <Avatar name={user.fullName} size={48} highlight />
                 <div className="min-w-0">
                   <p className="truncate text-[15px] font-semibold">
-                    {WORKSPACE.signedInAs}
+                    {user.fullName}
                   </p>
                   <p className="text-meta text-muted mt-0.5 truncate">
-                    {WORKSPACE.signedInEmail} · {PROFILE.location}
+                    {user.email}
                   </p>
                 </div>
               </div>
-              <div className="mt-4 flex flex-col gap-3">
-                <TextField
-                  id="profile-name"
-                  label="Display name"
-                  defaultValue={WORKSPACE.signedInAs}
-                />
-                <TextField
-                  id="profile-email"
-                  label="Email"
-                  type="email"
-                  defaultValue={WORKSPACE.signedInEmail}
-                />
-              </div>
+              <ProfileForm
+                fullName={user.fullName}
+                baseCurrency={user.baseCurrency}
+              />
             </SectionPanel>
 
             <SectionPanel
-              title="Security"
-              bodyClassName="mt-4 flex flex-col gap-3.5"
-            >
-              <div className="flex items-center gap-3">
-                <Icon name="lock" size={17} className="text-muted" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-row">{PASSWORD_ROW.label}</p>
-                  <p className="text-meta text-muted truncate">
-                    {PASSWORD_ROW.meta}
-                  </p>
-                </div>
-                <ActionButton
-                  className="btn btn-secondary text-note"
-                  message="Password reset link sent"
-                >
-                  Change
-                </ActionButton>
-              </div>
-              {SECURITY_TOGGLES.map((toggle) => (
-                <ToggleRow
-                  key={toggle.id}
-                  id={`security-${toggle.id}`}
-                  label={toggle.label}
-                  defaultChecked={toggle.enabled}
-                />
-              ))}
+              title={t("Preferences")}
+              bodyClassName="mt-4 flex flex-col gap-4"
+              >
+              <ThemeSegment initial={theme} />
+              <LanguageSegment />
             </SectionPanel>
           </div>
 
           <div className="flex flex-col gap-6">
-            <SectionPanel title="Preferences" bodyClassName="mt-4">
-              <FieldGrid>
-                {PREFERENCE_FIELDS.map((field) => (
-                  <SelectField
-                    key={field.id}
-                    id={field.id}
-                    label={field.label}
-                    options={field.options}
-                  />
-                ))}
-              </FieldGrid>
-              <div className="border-divider mt-4 border-t pt-4">
-                <ThemeSegment initial={theme} />
-              </div>
+            <SectionPanel
+              title={t("Security")}
+              bodyClassName="mt-4 flex flex-col gap-3.5"
+            >
+              <PasswordForm changed={passwordLine(t, user.passwordChangedAt)} />
+              {twoFactor.ok ? (
+                <TwoFactorPanel status={twoFactor.data} />
+              ) : (
+                <p className="text-meta text-muted border-divider border-t pt-3.5">{t("Two-factor settings could not be loaded. Reload the page to try again.")}</p>
+              )}
             </SectionPanel>
 
-            <SectionPanel
-              title="Data"
-              description="Exports cover the selected date range across all wallets."
-              bodyClassName="mt-3.5"
-            >
-              <div className="flex flex-wrap gap-2">
-                {EXPORT_FORMATS.map((format) => (
-                  <ActionButton
-                    key={format}
-                    className="btn btn-secondary"
-                    message="Export queued — check your email"
-                  >
-                    <Icon name="download" size={15} />
-                    {format}
-                  </ActionButton>
-                ))}
-              </div>
-              <div className="border-divider mt-4 border-t pt-4">
-                <Link href="/sign-in" className="btn btn-ghost text-note">
-                  View auth screens
-                  <Icon name="right" size={14} />
-                </Link>
-              </div>
-            </SectionPanel>
+            {canReadMenu(menus, TRANSACTIONS_MENU) ? (
+              <SectionPanel
+                title={t("Data")}
+                description={t("Every transaction in the period, across all wallets.")}
+                bodyClassName="mt-3.5"
+              >
+                <LedgerExport
+                  ranges={RANGE_FILTER_OPTIONS.map((range) => ({
+                    value: range,
+                    label: t(range),
+                  }))}
+                  initial={RANGE_FILTER_OPTIONS[0]}
+                />
+              </SectionPanel>
+            ) : null}
           </div>
         </SplitGrid>
       </ScreenStack>

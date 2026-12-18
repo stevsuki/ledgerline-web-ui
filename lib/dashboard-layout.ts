@@ -29,7 +29,7 @@ export type WidgetWidth = "half" | "full";
  * for what its panel measures: two series over time on one, the shares of a
  * whole on the other. The first of each is what an untouched dashboard draws.
  */
-export const TREND_CHARTS = ["bars", "line", "area", "mirror", "net"] as const;
+export const TREND_CHARTS = ["area", "bars", "line", "mirror", "net"] as const;
 
 export const CATEGORY_CHARTS = ["donut", "ranked", "strip", "treemap"] as const;
 

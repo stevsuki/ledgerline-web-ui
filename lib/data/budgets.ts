@@ -13,8 +13,17 @@ import {
 import { requireAccessToken } from "@/lib/auth/session";
 import { isPreset } from "@/lib/budget-fields";
 import { ICON_BY_CATEGORY_KIND, RAMP_STEPS } from "@/lib/category-fields";
-import { formatFigure, formatRupiah } from "@/lib/format";
-import type { ColorKey, Tone } from "@/types/ledger";
+import { DEFAULT_CURRENCY, formatFigure, formatMoney } from "@/lib/format";
+import type {
+  ColorKey,
+  CurrencyCode,
+  ShareItem,
+  Tone,
+} from "@/types/ledger";
+import { getT } from "@/lib/i18n/server";
+import type { Translate } from "@/lib/i18n/translate";
+import { plural } from "@/lib/i18n/plural";
+import { errorText } from "@/lib/auth/form-state";
 
 /**
  * The budgets screen, served from `ledgerline-backend`.
@@ -84,12 +93,12 @@ function trackWidth(percent: number): string {
 }
 
 /** A fixed payment is paid or it is not; a percentage of one says nothing. */
-function statusOf(record: BudgetRecord): string {
+function statusOf(t: Translate, record: BudgetRecord): string {
   if (record.isOver) {
-    return "Over limit";
+    return t("Over limit");
   }
   if (record.isFixed && record.usedPercent >= FULL_PERCENT) {
-    return "Paid";
+    return t("Paid");
   }
   return percentLabel(record.usedPercent);
 }
@@ -110,26 +119,26 @@ function spendableOf(record: BudgetRecord): number {
  * from. A rollover budget with nothing carried in still says it rolls over —
  * that is the setting, and it holds for the cycles after this one.
  */
-function rolloverNote(record: BudgetRecord): string {
+function rolloverNote(t: Translate, record: BudgetRecord): string {
   if (record.carriedOver > 0) {
-    return `${formatRupiah(record.carriedOver)} rolled over`;
+    return t("{carriedOver} rolled over", { carriedOver: formatMoney(record.carriedOver, record.currency) });
   }
-  return record.rollover ? "rolls over" : "";
+  return record.rollover ? t("rolls over") : "";
 }
 
-function metaOf(record: BudgetRecord): string {
+function metaOf(t: Translate, record: BudgetRecord): string {
   const alerts = record.isFixed
-    ? "Fixed commitment · alerts only if it changes"
-    : `Alerts at ${percentLabel(record.alertThresholdPercent)} of limit`;
-  const carry = rolloverNote(record);
+    ? t("Fixed commitment · alerts only if it changes")
+    : t("Alerts at {alertThresholdPercent} of limit", { alertThresholdPercent: percentLabel(record.alertThresholdPercent) });
+  const carry = rolloverNote(t, record);
   return carry === "" ? alerts : `${alerts} · ${carry}`;
 }
 
 /** "Rp180.000 over" / "Rp1.280.000 left", from the figure the backend signed. */
-function remainingNote(remaining: number): string {
+function remainingNote(t: Translate, remaining: number, currency: CurrencyCode): string {
   return remaining < 0
-    ? `${formatRupiah(-remaining)} over`
-    : `${formatRupiah(remaining)} left`;
+    ? t("{remaining} over", { remaining: formatMoney(remaining, currency) })
+    : t("{remaining} left", { remaining: formatMoney(remaining, currency) });
 }
 
 /* ── the row ───────────────────────────────────────────────────────────── */
@@ -141,6 +150,8 @@ export type BudgetDraft = {
   readonly categoryId: string;
   readonly label: string;
   readonly limit: string;
+  /** What the limit is written in: its own on a budget, the account's on a new one. */
+  readonly currency: CurrencyCode;
   /** A whole percentage, e.g. "80". */
   readonly threshold: string;
   /** Whether the threshold needs the Custom field to be reachable at all. */
@@ -180,6 +191,7 @@ function toDraft(record: BudgetRecord): BudgetDraft {
     categoryId: record.categoryId,
     label: record.categoryName,
     limit: formatFigure(record.monthlyLimit, record.currency),
+    currency: record.currency,
     threshold: String(record.alertThresholdPercent),
     isCustomThreshold: !isPreset(record.alertThresholdPercent / FULL_PERCENT),
     carriedOver: record.carriedOver,
@@ -188,22 +200,22 @@ function toDraft(record: BudgetRecord): BudgetDraft {
   };
 }
 
-function toRow(record: BudgetRecord): BudgetRow {
+function toRow(t: Translate, record: BudgetRecord): BudgetRow {
   return {
     id: record.id,
     label: record.categoryName,
     icon: iconOf(record),
-    meta: metaOf(record),
+    meta: metaOf(t, record),
     tone: toneFor(record),
     isOver: record.isOver,
     width: trackWidth(record.usedPercent),
     thresholdWidth: record.isFixed
       ? ""
       : trackWidth(record.alertThresholdPercent),
-    spent: formatRupiah(record.spent),
-    limit: formatRupiah(spendableOf(record)),
-    remaining: remainingNote(record.remaining),
-    status: statusOf(record),
+    spent: formatMoney(record.spent, record.currency),
+    limit: formatMoney(spendableOf(record), record.currency),
+    remaining: remainingNote(t, record.remaining, record.currency),
+    status: statusOf(t, record),
     draft: toDraft(record),
   };
 }
@@ -245,23 +257,14 @@ type Pace = { readonly note: string; readonly tone: Tone };
  * Nothing here is ever `income` green — that colour means money coming in, and
  * spending on plan is not income.
  */
-function paceOf(usedPercent: number, elapsedPercent: number): Pace {
+function paceOf(t: Translate, usedPercent: number, elapsedPercent: number): Pace {
   if (usedPercent > FULL_PERCENT) {
-    return { note: PACE_OVER, tone: "expense" };
+    return { note: t(PACE_OVER), tone: "expense" };
   }
   if (usedPercent > elapsedPercent) {
-    return { note: PACE_AHEAD, tone: "warn" };
+    return { note: t(PACE_AHEAD), tone: "warn" };
   }
-  return { note: PACE_WITHIN, tone: "muted" };
-}
-
-function plural(count: number, noun: string): string {
-  return count === 1 ? `${count} ${noun}` : `${count} ${noun}s`;
-}
-
-/** The one noun in here whose plural is not an "s". */
-function pluralCategory(count: number): string {
-  return count === 1 ? "1 category" : `${count} categories`;
+  return { note: t(PACE_WITHIN), tone: "muted" };
 }
 
 /**
@@ -271,11 +274,11 @@ function pluralCategory(count: number): string {
  * every figure above — the same reason the wallets bar puts what it cannot add
  * up underneath it instead of folding it in at a guessed rate.
  */
-function uncountedNote(overview: BudgetOverviewRecord): string {
+function uncountedNote(t: Translate, overview: BudgetOverviewRecord): string {
   if (overview.uncountedBudgets === 0) {
     return "";
   }
-  return `${plural(overview.uncountedBudgets, "budget")} in another currency, not counted here`;
+  return t("{uncountedBudgets} in another currency, not counted here", { uncountedBudgets: plural(t, overview.uncountedBudgets, "budget") });
 }
 
 /**
@@ -283,39 +286,33 @@ function uncountedNote(overview: BudgetOverviewRecord): string {
  * names the wrong denominator: the backend divided by the allocation plus the
  * carry, and the total printed above this is the allocation on its own.
  */
-function allocationBasis(carriedOver: number): string {
-  return carriedOver > 0 ? "allocation + rollover" : "allocation";
+function allocationBasis(t: Translate, carriedOver: number): string {
+  return carriedOver > 0 ? t("allocation + rollover") : t("allocation");
 }
 
-function toAllocation(overview: BudgetOverviewRecord): Allocation {
-  const pace = paceOf(overview.usedPercent, overview.cycleElapsedPercent);
+function toAllocation(t: Translate, overview: BudgetOverviewRecord): Allocation {
+  const pace = paceOf(t, overview.usedPercent, overview.cycleElapsedPercent);
 
   return {
-    total: formatRupiah(overview.totalAllocated),
-    categoryCount: `across ${pluralCategory(overview.categoryCount)}`,
+    total: formatMoney(overview.totalAllocated, overview.currency),
+    categoryCount: t("across {categoryCount}", { categoryCount: plural(t, overview.categoryCount, "category", "categories") }),
     carriedNote:
       overview.totalCarriedOver > 0
-        ? `plus ${formatRupiah(overview.totalCarriedOver)} rolled over`
+        ? t("plus {totalCarriedOver} rolled over", { totalCarriedOver: formatMoney(overview.totalCarriedOver, overview.currency) })
         : "",
-    spent: formatRupiah(overview.totalSpent),
-    percentLabel: `${percentLabel(overview.usedPercent)} of ${allocationBasis(overview.totalCarriedOver)}`,
+    spent: formatMoney(overview.totalSpent, overview.currency),
+    percentLabel: t("{usedPercent} of {basis}", { usedPercent: percentLabel(overview.usedPercent), basis: allocationBasis(t, overview.totalCarriedOver) }),
     remainingNote:
       overview.totalLeft < 0
-        ? `${formatRupiah(-overview.totalLeft)} over`
-        : `${formatRupiah(overview.totalLeft)} unspent`,
-    cycleNote: `${plural(overview.daysLeft, "day")} left in cycle`,
+        ? t("{totalLeft} over", { totalLeft: formatMoney(overview.totalLeft, overview.currency) })
+        : t("{totalLeft} unspent", { totalLeft: formatMoney(overview.totalLeft, overview.currency) }),
+    cycleNote: t("{daysLeft} left in cycle", { daysLeft: plural(t, overview.daysLeft, "day") }),
     paceNote: pace.note,
     paceTone: pace.tone,
     isOver: overview.isOver,
-    uncountedNote: uncountedNote(overview),
+    uncountedNote: uncountedNote(t, overview),
   };
 }
-
-export type AllocationShare = {
-  readonly id: string;
-  readonly step: ColorKey;
-  readonly width: string;
-};
 
 /**
  * The bar under "August allocated" — shares of the *limits*, not of the spend.
@@ -327,11 +324,15 @@ export type AllocationShare = {
  */
 function toShares(
   overview: BudgetOverviewRecord,
-): readonly AllocationShare[] {
+): readonly ShareItem[] {
   return overview.shares.map((share, index) => ({
     id: share.categoryId,
-    step: stepOf(share.color, index),
+    label: share.categoryName,
+    // The API states the share and not the limit behind it; the card below does.
+    value: "",
+    percent: `${share.percent}%`,
     width: `${share.percent}%`,
+    color: stepOf(share.color, index),
   }));
 }
 
@@ -349,23 +350,24 @@ export type AttentionItem = {
   readonly parts: readonly AttentionRun[];
 };
 
-function overLimitParts(
+function overLimitParts(t: Translate, 
   item: BudgetAttentionRecord,
+  currency: CurrencyCode,
 ): readonly AttentionRun[] {
   return [
-    { text: `${item.categoryName} is ` },
-    { text: `${formatRupiah(-item.remaining)} over`, strong: true },
-    { text: " its limit." },
+    { text: t("{categoryName} is ", { categoryName: item.categoryName }) },
+    { text: t("{remaining} over", { remaining: formatMoney(item.remaining, currency) }), strong: true },
+    { text: t(" its limit.") },
   ];
 }
 
-function nearLimitParts(
+function nearLimitParts(t: Translate, 
   item: BudgetAttentionRecord,
   daysLeft: number,
 ): readonly AttentionRun[] {
   return [
     {
-      text: `${item.categoryName} at ${percentLabel(item.usedPercent)} with ${plural(daysLeft, "day")} remaining.`,
+      text: t("{categoryName} at {usedPercent} with {daysLeft} remaining.", { categoryName: item.categoryName, usedPercent: percentLabel(item.usedPercent), daysLeft: plural(t, daysLeft, "day") }),
     },
   ];
 }
@@ -377,15 +379,15 @@ function nearLimitParts(
  * Nothing is truncated: a list called "needs attention" that hides an alert is
  * worse than a tall panel.
  */
-function toAttention(
+function toAttention(t: Translate, 
   overview: BudgetOverviewRecord,
 ): readonly AttentionItem[] {
   return overview.attention.map((item) => ({
     id: `attn-${item.budgetId}`,
     tone: item.isOver ? "expense" : "warn",
     parts: item.isOver
-      ? overLimitParts(item)
-      : nearLimitParts(item, overview.daysLeft),
+      ? overLimitParts(t, item, overview.currency)
+      : nearLimitParts(t, item, overview.daysLeft),
   }));
 }
 
@@ -420,6 +422,7 @@ function toChoices(
 /** A budget that does not exist yet, for the category offered first. */
 function blankDraft(
   choices: readonly BudgetCategoryChoice[],
+  currency: CurrencyCode,
 ): BudgetDraft | null {
   const [first] = choices;
   if (!first) {
@@ -431,6 +434,7 @@ function blankDraft(
     categoryId: first.value,
     label: first.label,
     limit: "",
+    currency,
     threshold: DEFAULT_THRESHOLD,
     isCustomThreshold: false,
     carriedOver: 0,
@@ -444,7 +448,7 @@ function blankDraft(
 export type BudgetsScreen = {
   readonly rows: readonly BudgetRow[];
   readonly allocation: Allocation;
-  readonly shares: readonly AllocationShare[];
+  readonly shares: readonly ShareItem[];
   readonly attention: readonly AttentionItem[];
   readonly categories: readonly BudgetCategoryChoice[];
   /** Null when there is no free category to start one against. */
@@ -456,51 +460,58 @@ export type BudgetsScreen = {
   readonly error: string;
 };
 
-const EMPTY_ALLOCATION: Allocation = {
-  total: formatRupiah(0),
-  categoryCount: "across no categories yet",
-  carriedNote: "",
-  spent: formatRupiah(0),
-  percentLabel: "0% of allocation",
-  remainingNote: `${formatRupiah(0)} unspent`,
-  cycleNote: "",
-  paceNote: "",
-  paceTone: "muted",
-  isOver: false,
-  uncountedNote: "",
-};
+function emptyAllocation(t: Translate): Allocation {
+  return {
+    total: formatMoney(0, DEFAULT_CURRENCY),
+    categoryCount: t("across no categories yet"),
+    carriedNote: "",
+    spent: formatMoney(0, DEFAULT_CURRENCY),
+    percentLabel: t("{usedPercent} of {basis}", {
+      usedPercent: percentLabel(0),
+      basis: t("allocation"),
+    }),
+    remainingNote: t("{totalLeft} unspent", {
+      totalLeft: formatMoney(0, DEFAULT_CURRENCY),
+    }),
+    cycleNote: "",
+    paceNote: "",
+    paceTone: "muted",
+    isOver: false,
+    uncountedNote: "",
+  };
+}
 
 const ALL_TAKEN_NOTE =
   "Every category a transaction can be filed under already has a budget.";
 const OPTIONS_UNREADABLE_NOTE =
   "The category list could not be read, so a new budget cannot be started right now.";
 
-function emptyScreen(error: string): BudgetsScreen {
+function emptyScreen(t: Translate, error: string): BudgetsScreen {
   return {
     rows: [],
-    allocation: EMPTY_ALLOCATION,
+    allocation: emptyAllocation(t),
     shares: [],
     attention: [],
     categories: [],
     draft: null,
-    emptyNote: OPTIONS_UNREADABLE_NOTE,
-    subtitle: "No budgets could be read",
+    emptyNote: t(OPTIONS_UNREADABLE_NOTE),
+    subtitle: t("No budgets could be read"),
     error,
   };
 }
 
 /** "6 category budgets · alerts from 75% of limit" — the screen's subtitle. */
-function subtitleOf(budgets: readonly BudgetRecord[]): string {
-  const count = `${pluralCategory(budgets.length)} budgeted`;
+function subtitleOf(t: Translate, budgets: readonly BudgetRecord[]): string {
+  const count = t("{count} budgeted", { count: plural(t, budgets.length, "category", "categories") });
   const alerting = budgets.filter((budget) => !budget.isFixed);
   if (alerting.length === 0) {
-    return `${count} · no alert thresholds set`;
+    return t("{count} · no alert thresholds set", { count });
   }
 
   const lowest = Math.min(
     ...alerting.map((budget) => budget.alertThresholdPercent),
   );
-  return `${count} · alerts from ${percentLabel(lowest)} of limit`;
+  return t("{count} · alerts from {lowest} of limit", { count, lowest: percentLabel(lowest) });
 }
 
 /**
@@ -515,6 +526,7 @@ function subtitleOf(budgets: readonly BudgetRecord[]): string {
  * panel says why it is offering nothing.
  */
 export async function getBudgetsScreen(): Promise<BudgetsScreen> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const [listed, overview, options] = await Promise.all([
     listBudgets(accessToken),
@@ -523,24 +535,24 @@ export async function getBudgetsScreen(): Promise<BudgetsScreen> {
   ]);
 
   if (!listed.ok) {
-    return emptyScreen(listed.error.message);
+    return emptyScreen(t, errorText(t, listed.error));
   }
   if (!overview.ok) {
-    return emptyScreen(overview.error.message);
+    return emptyScreen(t, errorText(t, overview.error));
   }
 
   const choices = options.ok ? toChoices(options.data, listed.data) : [];
-  const emptyNote = options.ok ? ALL_TAKEN_NOTE : OPTIONS_UNREADABLE_NOTE;
+  const emptyNote = options.ok ? t(ALL_TAKEN_NOTE) : t(OPTIONS_UNREADABLE_NOTE);
 
   return {
-    rows: listed.data.map(toRow),
-    allocation: toAllocation(overview.data),
+    rows: listed.data.map((item) => toRow(t, item)),
+    allocation: toAllocation(t, overview.data),
     shares: toShares(overview.data),
-    attention: toAttention(overview.data),
+    attention: toAttention(t, overview.data),
     categories: choices,
-    draft: blankDraft(choices),
+    draft: blankDraft(choices, overview.data.currency),
     emptyNote,
-    subtitle: subtitleOf(listed.data),
+    subtitle: subtitleOf(t, listed.data),
     error: "",
   };
 }
@@ -556,19 +568,21 @@ export async function getBudgetsScreen(): Promise<BudgetsScreen> {
  * with it — on the dashboard and in the app shell, budgets are one block among
  * several, not the reason the page was opened.
  */
-async function budgetRows(): Promise<readonly BudgetRow[]> {
+async function budgetRows(t: Translate): Promise<readonly BudgetRow[]> {
   const accessToken = await requireAccessToken();
   const listed = await listBudgets(accessToken);
-  return listed.ok ? listed.data.map(toRow) : [];
+  return listed.ok ? listed.data.map((item) => toRow(t, item)) : [];
 }
 
 export async function getBudgets(): Promise<readonly BudgetRow[]> {
-  return budgetRows();
+  const t = await getT();
+  return budgetRows(t);
 }
 
 /** The dashboard's Budgets panel shows the first five. */
 const DASHBOARD_BUDGET_COUNT = 5;
 
 export async function getBudgetsPreview(): Promise<readonly BudgetRow[]> {
-  return (await budgetRows()).slice(0, DASHBOARD_BUDGET_COUNT);
+  const t = await getT();
+  return (await budgetRows(t)).slice(0, DASHBOARD_BUDGET_COUNT);
 }

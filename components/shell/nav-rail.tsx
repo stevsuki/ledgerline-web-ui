@@ -3,19 +3,21 @@ import { Icon } from "@/components/ui/icon";
 import { navGroupsFromMenus } from "@/lib/access/menus";
 import { NAV_ID, RAIL_CARD, WORKSPACE } from "@/lib/nav";
 import type { MenuNode } from "@/types/access";
+import { getT } from "@/lib/i18n/server";
 
 /** The rail: a Server Component, save for the active link. */
-export function NavRail({
+export async function NavRail({
   menus,
 }: {
   readonly menus: readonly MenuNode[];
 }) {
+  const t = await getT();
   const groups = navGroupsFromMenus(menus);
 
   return (
     <nav
       id={NAV_ID}
-      aria-label="Main"
+      aria-label={t("Main")}
       className="nav-rail bg-rail border-divider flex flex-none flex-col gap-[3px] overflow-x-hidden overflow-y-auto border-r px-3 py-[18px] transition-[width] duration-200"
     >
       <div className="flex items-center gap-2.5 px-2 pt-1 pb-4">
@@ -41,13 +43,13 @@ export function NavRail({
             }
           />
           <span className="rail-label text-muted px-3 pb-[5px] font-[family-name:var(--font-heading)] text-[9.5px] font-semibold tracking-[0.14em] whitespace-nowrap uppercase opacity-70">
-            {group.label}
+            {t(group.label)}
           </span>
           {group.items.map((item) => (
             <NavLink
               key={item.href}
               href={item.href}
-              label={item.label}
+              label={t(item.label)}
               icon={item.icon}
               isPreview={item.isPreview}
             />
@@ -62,7 +64,7 @@ export function NavRail({
           <Icon name="flame" size={14} />
           <span>{RAIL_CARD.kicker}</span>
         </p>
-        <p className="text-meta text-muted mt-1.5">{RAIL_CARD.body}</p>
+        <p className="text-meta text-muted mt-1.5">{t(RAIL_CARD.body)}</p>
       </div>
     </nav>
   );

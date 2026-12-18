@@ -1,4 +1,5 @@
 import type { ApiErrorCode, ApiFailure } from "@/types/api";
+import type { Translate } from "@/lib/i18n/translate";
 
 /** What an auth Server Action hands back to its form. */
 export type AuthFormState = {
@@ -35,6 +36,13 @@ const MESSAGE_BY_CODE: Partial<Readonly<Record<ApiErrorCode, string>>> = {
   AUTH_INVALID_CREDENTIALS: "That email and password do not match an account.",
   AUTH_INVALID_OTP:
     "That code is not valid or has expired. Check it, or request a new one.",
+  AUTH_WRONG_PASSWORD: "That password is not right.",
+  AUTH_PASSWORD_UNCHANGED: "Pick a password you are not already using.",
+  AUTH_2FA_INVALID_CODE:
+    "That code is not right. Use the current code from your authenticator app, or an unused recovery code.",
+  AUTH_2FA_ALREADY_ENABLED: "Two-factor authentication is already on.",
+  AUTH_2FA_NOT_ENABLED: "Two-factor authentication is not on for this account.",
+  AUTH_2FA_SETUP_REQUIRED: "Start the setup again to get a new code to scan.",
   AUTH_OTP_MAX_ATTEMPTS:
     "Too many attempts on that code. Request a new one to continue.",
   AUTH_TOKEN_MISSING: SESSION_OVER,
@@ -47,6 +55,7 @@ const MESSAGE_BY_CODE: Partial<Readonly<Record<ApiErrorCode, string>>> = {
   USER_EMAIL_TAKEN: "An account with that email already exists.",
   USER_INVALID_ROLE: "Pick a role that still exists, then save again.",
   USER_INVALID_DATA: CHECK_FIELDS,
+  USER_INVALID_CURRENCY: "Pick one of the currencies offered.",
   ROLE_NAME_TAKEN: "A role with that name already exists.",
   ROLE_SYSTEM_IMMUTABLE: "That is a built-in role and cannot be changed.",
   ROLE_INVALID_MENU: "One of the selected menus no longer exists. Reload the page.",
@@ -96,6 +105,19 @@ const MESSAGE_BY_CODE: Partial<Readonly<Record<ApiErrorCode, string>>> = {
   TRANSACTION_CATEGORY_MISMATCH:
     "Money in needs an income category, and money out a spending one.",
 
+  /* the same sheet, moving money between two wallets */
+  TRANSFER_NOT_FOUND: "That transfer no longer exists. Reload the page.",
+  TRANSFER_INVALID_WALLET: "Pick two of your own wallets.",
+  TRANSFER_SAME_WALLET: "Pick two different wallets.",
+  TRANSFER_INVALID_AMOUNT: "Enter the amount as a number above zero.",
+  TRANSFER_INVALID_DATA: CHECK_FIELDS,
+
+  /* importing a statement */
+  IMPORT_UNREADABLE:
+    "That file has no rows to read. Export the statement as CSV and try again.",
+  // IMPORT_TOO_LARGE, IMPORT_INVALID_ROW and EXPORT_TOO_LARGE are deliberately
+  // absent: each message names the count or the row, which is what to act on.
+
   /* the recurring editor */
   RECURRING_NOT_FOUND: "That recurring item no longer exists. Reload the page.",
   RECURRING_INVALID_DATA: CHECK_FIELDS,
@@ -105,6 +127,50 @@ const MESSAGE_BY_CODE: Partial<Readonly<Record<ApiErrorCode, string>>> = {
   RECURRING_INVALID_FREQUENCY: "Pick one of the frequencies offered.",
   RECURRING_INVALID_DATE: "Pick the date this is next due.",
   RECURRING_PAUSED: "Resume this item before recording a payment for it.",
+  RECURRING_AUTO_OVERDUE:
+    "An automatic item must next fall due today or later. Pick a new date, or record the overdue payment first.",
+
+  /* the goal editor */
+  GOAL_NOT_FOUND: "That goal no longer exists. Reload the page.",
+  GOAL_NAME_TAKEN: "You already have a goal by that name.",
+  GOAL_INVALID_DATA: CHECK_FIELDS,
+  GOAL_INVALID_WALLET: "Pick one of your own wallets.",
+  GOAL_INVALID_TARGET: "Enter the target as a number above zero.",
+  GOAL_INVALID_DATE: "Pick a date that is not in the past.",
+  GOAL_CURRENCY_LOCKED:
+    "This goal already holds money in its currency. Pick a wallet in the same currency.",
+  GOAL_INVALID_AMOUNT: "Enter the amount as a number above zero.",
+  // GOAL_INSUFFICIENT_SAVED is deliberately absent: the backend's message names
+  // what the goal holds, which is the figure the person needs to correct it.
+  GOAL_CONTRIBUTION_NOT_FOUND: "That entry was already removed. Reload the page.",
+
+  /* the shared budget */
+  SHARED_BUDGET_NOT_FOUND:
+    "That shared budget no longer exists, or you are no longer on it. Reload the page.",
+  SHARED_BUDGET_INVALID_DATA: CHECK_FIELDS,
+  SHARED_INVALID_CURRENCY: "Pick one of the currencies offered.",
+  SHARED_OWNER_ONLY: "Only the owner of this shared budget can do that.",
+  SHARED_OWNER_CANNOT_LEAVE:
+    "The owner cannot leave a shared budget. Delete it instead.",
+  SHARED_MEMBER_NOT_FOUND: "That person is no longer on this budget. Reload the page.",
+  SHARED_MEMBER_EXISTS: "That person is already on this budget or already invited.",
+  SHARED_INVALID_EMAIL: "Enter a valid email address.",
+  SHARED_INVITE_SELF: "You are already on this budget.",
+  SHARED_INVITE_NOT_FOUND:
+    "That invitation is no longer open. It may have been withdrawn.",
+  SHARED_CATEGORY_NOT_FOUND: "That category no longer exists. Reload the page.",
+  SHARED_CATEGORY_NAME_TAKEN: "This budget already has a category by that name.",
+  SHARED_CATEGORY_INVALID_DATA: CHECK_FIELDS,
+  SHARED_CATEGORY_INVALID_LIMIT: "Enter the monthly limit as a number above zero.",
+  // SHARED_CATEGORY_IN_USE is deliberately absent: the backend's message says
+  // how many expenses are holding the category, which is what to act on.
+  SHARED_ENTRY_NOT_FOUND: "That entry was already removed. Reload the page.",
+  SHARED_ENTRY_INVALID_KIND: "Pick either money in or spent.",
+  SHARED_ENTRY_INVALID_CATEGORY: "Pick one of this budget's categories.",
+  SHARED_ENTRY_INVALID_AMOUNT: "Enter the amount as a number above zero.",
+  SHARED_ENTRY_INVALID_DATE: "Pick a date that is not in the future.",
+  SHARED_ENTRY_NOT_YOURS:
+    "Only the person who recorded this entry, or the owner, can remove it.",
 
   /* generic */
   VALIDATION_ERROR: CHECK_FIELDS,
@@ -133,64 +199,69 @@ const WAIT_LEAD: Partial<Readonly<Record<ApiErrorCode, string>>> = {
 const SECONDS_PER_MINUTE = 60;
 
 /** "in 45 seconds" / "in about 4 minutes" / "in a moment" when none was given. */
-function formatWait(seconds: number): string {
+function formatWait(t: Translate, seconds: number): string {
   if (seconds <= 0) {
-    return "in a moment";
+    return t("in a moment");
   }
   if (seconds < SECONDS_PER_MINUTE) {
-    return `in ${seconds} seconds`;
+    return t("in {seconds} seconds", { seconds });
   }
 
   const minutes = Math.ceil(seconds / SECONDS_PER_MINUTE);
-  return minutes === 1 ? "in about a minute" : `in about ${minutes} minutes`;
+  return minutes === 1 ? t("in about a minute") : t("in about {minutes} minutes", { minutes });
 }
 
 /**
  * The backend repeats the log's request id in the error body so one screenshot
  * finds the line. Worth showing only when the fault was on their side.
  */
-function withReference(message: string, requestId: string): string {
-  return requestId ? `${message} Reference ${requestId}.` : message;
+function withReference(t: Translate, message: string, requestId: string): string {
+  return requestId ? t("{message} Reference {requestId}.", { message, requestId }) : message;
 }
 
-function messageFor(
+function messageFor(t: Translate, 
   failure: ApiFailure,
   overrides: Partial<Readonly<Record<ApiErrorCode, string>>>,
 ): string {
   const override = overrides[failure.code];
   if (override) {
-    return override;
+    return t(override);
   }
 
   const lead = WAIT_LEAD[failure.code];
   if (lead) {
-    return `${lead} ${formatWait(failure.retryAfterSeconds)}.`;
+    return `${t(lead)} ${formatWait(t, failure.retryAfterSeconds)}.`;
   }
 
-  const known = MESSAGE_BY_CODE[failure.code] ?? failure.message;
+  const known = t(MESSAGE_BY_CODE[failure.code] ?? failure.message);
   return failure.code === "INTERNAL_ERROR"
-    ? withReference(known, failure.requestId)
+    ? withReference(t, known, failure.requestId)
     : known;
 }
 
-function fieldErrorsOf(failure: ApiFailure): Record<string, string> {
+function fieldErrorsOf(t: Translate, failure: ApiFailure): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const entry of failure.fieldErrors) {
-    errors[entry.field] = entry.message;
+    errors[entry.field] = t(entry.message);
   }
   return errors;
 }
 
+/** A rejected read, as the sentence a screen prints in its panel. */
+export function errorText(t: Translate, failure: ApiFailure): string {
+  return messageFor(t, failure, {});
+}
+
 /** Turns a rejected API call into the state its form renders. */
-export function failureState(
+export function failureState(t: Translate, 
   failure: ApiFailure,
   values: Readonly<Record<string, string>> = {},
   overrides: Partial<Readonly<Record<ApiErrorCode, string>>> = {},
 ): AuthFormState {
   return {
-    error: messageFor(failure, overrides),
+    error: messageFor(t, failure, overrides),
     notice: "",
-    fieldErrors: fieldErrorsOf(failure),
+    fieldErrors: fieldErrorsOf(t, failure),
     values,
   };
 }

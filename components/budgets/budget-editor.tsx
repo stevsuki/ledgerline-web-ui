@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   createContext,
   useActionState,
@@ -14,7 +15,7 @@ import {
 
 import { ThresholdField } from "@/components/budgets/threshold-field";
 import { useAppChrome } from "@/components/shell/app-chrome";
-import { SelectField, ToggleRow } from "@/components/ui/form";
+import { MoneyField, SelectField, ToggleRow } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { SlideOver } from "@/components/ui/slide-over";
 import { IDLE_AUTH_STATE, type AuthFormState } from "@/lib/auth/form-state";
@@ -25,13 +26,15 @@ import type {
   BudgetDraft,
   BudgetRow,
 } from "@/lib/data/budgets";
-import { formatRupiah, maskFigure } from "@/lib/format";
-import { applyMask } from "@/lib/input-mask";
-import { cx } from "@/lib/tone";
+import { currencyPrefix, formatMoney, maskFigure } from "@/lib/format";
+import type { CurrencyCode } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
+import type { Translate } from "@/lib/i18n/translate";
 
 /**
- * The budget editor: one field set behind both the "New budget" panel and every
- * row's pencil.
+ * The budget editor: one field set behind both the "New budget" sheet and
+ * every row's pencil. Both open as the same slide-over, as wallets and
+ * categories do, so adding and correcting a budget look like one act.
  *
  * Add and edit share `<BudgetFields>` on purpose — the lesson the wallets sheet
  * already records. It matters twice over here, because until now a threshold
@@ -88,7 +91,14 @@ function useBudgetSave(draftId: string, onSaved?: () => void): SaveState {
 
 type EditorApi = {
   readonly open: (budget: BudgetRow) => void;
+  /** Opens the blank sheet; null when no category is left to budget against. */
+  readonly create: (() => void) | null;
 };
+
+/** Which sheet is up: a row being edited, or the blank one. */
+type Sheet =
+  | { readonly kind: "edit"; readonly budget: BudgetRow }
+  | { readonly kind: "new" };
 
 const EditorContext = createContext<EditorApi | null>(null);
 
@@ -101,27 +111,41 @@ function useEditor(): EditorApi {
 }
 
 export function BudgetEditorProvider({
+  newDraft,
+  categories,
   children,
 }: {
+  /** The blank budget, on the first free category; null when none is free. */
+  readonly newDraft: BudgetDraft | null;
+  /** The categories still free, for the blank sheet's select. */
+  readonly categories: readonly BudgetCategoryChoice[];
   readonly children: ReactNode;
 }) {
-  const [editing, setEditing] = useState<BudgetRow | null>(null);
-  const [isOpen, setOpen] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
 
-  const open = useCallback((budget: BudgetRow) => {
-    setEditing(budget);
-    setOpen(true);
-  }, []);
-
-  const close = useCallback(() => setOpen(false), []);
-  const api = useMemo(() => ({ open }), [open]);
+  const open = useCallback(
+    (budget: BudgetRow) => setSheet({ kind: "edit", budget }),
+    [],
+  );
+  const close = useCallback(() => setSheet(null), []);
+  const canCreate = newDraft !== null;
+  const api = useMemo(
+    () => ({
+      open,
+      create: canCreate ? () => setSheet({ kind: "new" }) : null,
+    }),
+    [open, canCreate],
+  );
 
   return (
     <EditorContext.Provider value={api}>
       {children}
-      {/* Mounted only while open, so the form starts clean on every row. */}
-      {isOpen && editing ? (
-        <EditSheet budget={editing} onClose={close} />
+      {/* Mounted only while open, so the form starts clean every time. */}
+      {sheet?.kind === "edit" ? (
+        <EditSheet budget={sheet.budget} onClose={close} />
+      ) : null}
+      {sheet?.kind === "new" && newDraft ? (
+        <NewSheet draft={newDraft} categories={categories} onClose={close} />
       ) : null}
     </EditorContext.Provider>
   );
@@ -134,11 +158,11 @@ export function BudgetEditorProvider({
  * what the row above states too — so the sheet names the carry rather than
  * leaving the Monthly limit field below it looking like it disagrees.
  */
-function editSubtitle(budget: BudgetRow): string {
-  const line = `${budget.label} · ${budget.spent} of ${budget.limit}`;
-  const { carriedOver } = budget.draft;
+function editSubtitle(t: Translate, budget: BudgetRow): string {
+  const line = t("{label} · {spent} of {limit}", { label: budget.label, spent: budget.spent, limit: budget.limit });
+  const { carriedOver, currency } = budget.draft;
   return carriedOver > 0
-    ? `${line} · ${formatRupiah(carriedOver)} rolled over`
+    ? t("{line} · {carriedOver} rolled over", { line, carriedOver: formatMoney(carriedOver, currency) })
     : line;
 }
 
@@ -149,6 +173,7 @@ function EditSheet({
   readonly budget: BudgetRow;
   readonly onClose: () => void;
 }) {
+  const t = useT();
   const { showToast } = useAppChrome();
   const formId = useId();
   const { draft } = budget;
@@ -160,7 +185,7 @@ function EditSheet({
 
   /** The sheet stays open until the delete answers, or it unmounts mid-flight. */
   function remove(): void {
-    if (!window.confirm(`Remove the ${draft.label} budget?`)) {
+    if (!window.confirm(t("Remove the {label} budget?", { label: draft.label }))) {
       return;
     }
 
@@ -170,7 +195,7 @@ function EditSheet({
         setRemoveError(error);
         return;
       }
-      showToast(`${draft.label} budget removed`);
+      showToast(t("{label} budget removed", { label: draft.label }));
       onClose();
     });
   }
@@ -179,8 +204,8 @@ function EditSheet({
     <SlideOver
       open
       onClose={onClose}
-      title="Edit budget"
-      subtitle={editSubtitle(budget)}
+      title={t("Edit budget")}
+      subtitle={editSubtitle(t, budget)}
       footer={
         <>
           <button
@@ -189,18 +214,16 @@ function EditSheet({
             disabled={isBusy}
             className="btn btn-primary flex-1"
           >
-            {save.isSaving ? "Saving…" : "Save changes"}
+            {save.isSaving ? t("Saving…") : t("Save changes")}
           </button>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t("Cancel")}</button>
           <button
             type="button"
             disabled={isBusy}
             className="btn btn-ghost text-expense ml-auto"
             onClick={remove}
           >
-            {isRemoving ? "Removing…" : "Remove budget"}
+            {isRemoving ? t("Removing…") : t("Remove budget")}
           </button>
         </>
       }
@@ -218,13 +241,14 @@ function EditSheet({
 }
 
 export function BudgetEditButton({ budget }: { readonly budget: BudgetRow }) {
+  const t = useT();
   const { open } = useEditor();
 
   return (
     <button
       type="button"
-      className="btn btn-secondary btn-icon"
-      aria-label={`Edit ${budget.label} budget`}
+      className="btn btn-icon btn-row"
+      aria-label={t("Edit {label} budget", { label: budget.label })}
       onClick={() => open(budget)}
     >
       <Icon name="pencil" size={14} />
@@ -232,21 +256,49 @@ export function BudgetEditButton({ budget }: { readonly budget: BudgetRow }) {
   );
 }
 
-/* ── the panel on the page ─────────────────────────────────────────────── */
+/* ── adding one ────────────────────────────────────────────────────────── */
 
-/** The "New budget" panel: the same fields, with its button under them. */
-export function NewBudgetForm({
+/** The list a budget's category comes from — its own screen, one click away. */
+const CATEGORIES_PATH = "/categories";
+
+function NewSheet({
   draft,
   categories,
+  onClose,
 }: {
   readonly draft: BudgetDraft;
   readonly categories: readonly BudgetCategoryChoice[];
+  readonly onClose: () => void;
 }) {
+  const t = useT();
   const formId = useId();
-  const save = useBudgetSave(draft.id);
+  const save = useBudgetSave(draft.id, onClose);
 
   return (
-    <>
+    <SlideOver
+      open
+      onClose={onClose}
+      title={t("New budget")}
+      subtitle={t("Measured against this cycle, and every one after it.")}
+      footer={
+        <>
+          <button
+            type="submit"
+            form={formId}
+            disabled={save.isSaving}
+            className="btn btn-primary flex-1"
+          >
+            {save.isSaving ? t("Saving…") : t("Create budget")}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+        </>
+      }
+    >
+      {/* A budget is a limit on a category, so the list it draws from stays
+          one click away — the sheet only offers the ones still free. */}
+      <p className="text-meta text-muted">{t("Only categories without a budget are listed.")}{" "}
+        <Link href={CATEGORIES_PATH} className="text-accent hover:underline">{t("Manage categories")}</Link>
+      </p>
       <BudgetFields
         formId={formId}
         formAction={save.formAction}
@@ -255,15 +307,33 @@ export function NewBudgetForm({
         draft={draft}
         categories={categories}
       />
-      <button
-        type="submit"
-        form={formId}
-        disabled={save.isSaving}
-        className="btn btn-primary btn-block mt-4"
-      >
-        {save.isSaving ? "Saving…" : "Create budget"}
-      </button>
-    </>
+    </SlideOver>
+  );
+}
+
+/**
+ * The last tile of the budget grid. With every category already budgeted
+ * there is nothing for the sheet to offer, so the tile says so and leads to
+ * the screen where another category is made.
+ */
+export function AddBudgetCard({ emptyNote }: { readonly emptyNote: string }) {
+  const t = useT();
+  const { create } = useEditor();
+
+  if (create === null) {
+    return (
+      <Link href={CATEGORIES_PATH} className="add-tile">
+        <Icon name="plus" size={22} />
+        <span>
+          {emptyNote}{" "}
+          <span className="text-text underline">{t("Add a category")}</span>{" "}{t("to budget against.")}</span>
+      </Link>
+    );
+  }
+
+  return (
+    <button type="button" className="add-tile" onClick={create}>
+      <Icon name="plus" size={22} />{t("New budget")}</button>
   );
 }
 
@@ -285,6 +355,7 @@ function BudgetFields({
   /** The categories still free. Empty when editing — a budget cannot move. */
   readonly categories: readonly BudgetCategoryChoice[];
 }) {
+  const t = useT();
   const isEdit = draft.id !== "";
 
   const [categoryId, setCategoryId] = useState(draft.categoryId);
@@ -299,6 +370,12 @@ function BudgetFields({
   return (
     <form id={formId} action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name={BUDGET_FIELD.id} value={draft.id} readOnly />
+      <input
+        type="hidden"
+        name={BUDGET_FIELD.currency}
+        value={draft.currency}
+        readOnly
+      />
 
       {bannerError ? (
         <p className="text-expense text-note" role="alert">
@@ -318,6 +395,7 @@ function BudgetFields({
 
       <LimitField
         formId={formId}
+        currency={draft.currency}
         value={limit}
         onChange={setLimit}
         error={fieldErrors[BUDGET_FIELD.limit]}
@@ -326,7 +404,7 @@ function BudgetFields({
       <ToggleRow
         id={`${formId}-fixed`}
         name={BUDGET_FIELD.isFixed}
-        label="One fixed payment each month"
+        label={t("One fixed payment each month")}
         defaultChecked={draft.isFixed}
         onChange={setFixed}
       />
@@ -335,14 +413,13 @@ function BudgetFields({
           approach to warn about and nothing to set. */}
       {isFixed ? (
         <p className="text-meta text-muted">
-          {label} is reported only if it goes over — which on a fixed payment
-          means the amount itself changed.
-        </p>
+          {t("{label} is reported only if it goes over — which on a fixed payment means the amount itself changed.", { label })}</p>
       ) : (
         <ThresholdField
           defaultThreshold={draft.threshold}
           defaultIsCustom={draft.isCustomThreshold}
           limitText={limit}
+          currency={draft.currency}
           carriedOver={draft.carriedOver}
           error={
             fieldErrors[BUDGET_FIELD.thresholdCustom] ??
@@ -354,7 +431,7 @@ function BudgetFields({
       <ToggleRow
         id={`${formId}-rollover`}
         name={BUDGET_FIELD.rollover}
-        label="Roll unspent amount forward"
+        label={t("Roll unspent amount forward")}
         defaultChecked={draft.rollover}
       />
     </form>
@@ -379,6 +456,7 @@ function CategoryField({
   readonly onChange: (next: string) => void;
   readonly error?: string;
 }) {
+  const t = useT();
   if (isEdit) {
     return (
       <>
@@ -388,10 +466,7 @@ function CategoryField({
           value={draft.categoryId}
           readOnly
         />
-        <p className="text-meta text-muted">
-          Measured against every {draft.label} transaction this cycle. Its tile
-          and colour come from the category itself.
-        </p>
+        <p className="text-meta text-muted">{t("Measured against every {label} transaction this cycle. Its tile and colour come from the category itself.", { label: draft.label })}</p>
       </>
     );
   }
@@ -400,7 +475,7 @@ function CategoryField({
     <SelectField
       id={`${formId}-category`}
       name={BUDGET_FIELD.category}
-      label="Category"
+      label={t("Category")}
       options={categories.map((choice) => ({
         value: choice.value,
         label: choice.label,
@@ -412,53 +487,32 @@ function CategoryField({
   );
 }
 
-function maskRupiah(text: string): string {
-  return maskFigure(text, "IDR");
-}
-
-/** The `Rp` prefix pattern the artboard's own limit field already used. */
+/** The limit, prefixed with the currency the budget is kept in. */
 function LimitField({
   formId,
+  currency,
   value,
   onChange,
   error,
 }: {
   readonly formId: string;
+  readonly currency: CurrencyCode;
   readonly value: string;
   readonly onChange: (next: string) => void;
   readonly error?: string;
 }) {
-  const id = `${formId}-limit`;
-  const errorId = `${id}-error`;
-
+  const t = useT();
   return (
-    <div className="field">
-      <label htmlFor={id}>Monthly limit</label>
-      <div
-        className={cx(
-          "inset flex min-h-[38px] items-center gap-2 px-2.5",
-          error && "border-expense",
-        )}
-      >
-        <span className="text-muted text-[13px]">Rp</span>
-        <input
-          id={id}
-          name={BUDGET_FIELD.limit}
-          value={value}
-          onChange={(event) => onChange(applyMask(event.target, maskRupiah))}
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="1.500.000"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          className="text-text min-w-0 flex-1 bg-transparent text-sm tabular-nums outline-none"
-        />
-      </div>
-      {error ? (
-        <p id={errorId} className="text-expense text-meta mt-1.5">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <MoneyField
+      id={`${formId}-limit`}
+      name={BUDGET_FIELD.limit}
+      label={t("Monthly limit")}
+      prefix={currencyPrefix(currency)}
+      value={value}
+      onChange={onChange}
+      mask={(text) => maskFigure(text, currency)}
+      placeholder="1.500.000"
+      error={error}
+    />
   );
 }

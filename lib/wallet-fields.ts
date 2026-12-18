@@ -49,6 +49,21 @@ export const WALLET_KIND_ORDER: readonly WalletKind[] = [
 /** The currencies the backend's `oneof` accepts, in the order they are offered. */
 export const CURRENCY_ORDER: readonly CurrencyCode[] = ["IDR", "USD", "SGD"];
 
+const CURRENCY_LABEL: Readonly<Record<CurrencyCode, string>> = {
+  IDR: "IDR — Rupiah",
+  USD: "USD — US Dollar",
+  SGD: "SGD — Singapore Dollar",
+};
+
+/** The same list as a select offers it: wallets, register and settings. */
+export const CURRENCY_OPTIONS: readonly {
+  readonly value: CurrencyCode;
+  readonly label: string;
+}[] = CURRENCY_ORDER.map((code) => ({
+  value: code,
+  label: CURRENCY_LABEL[code],
+}));
+
 /**
  * What a wallet of each kind is drawn with when it has none of its own. The
  * picker starts here and follows the Type select until someone chooses

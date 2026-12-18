@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
 
 /** The pieces every filter bar is made of. */
 
@@ -91,19 +92,17 @@ export function FilterSelect({
 }
 
 /** Shown only when JavaScript is off; the form otherwise submits on change. */
-export function FilterSubmit() {
+export async function FilterSubmit() {
+  const t = await getT();
   return (
-    <button type="submit" className="btn btn-secondary sr-only">
-      Apply filters
-    </button>
+    <button type="submit" className="btn btn-secondary sr-only">{t("Apply filters")}</button>
   );
 }
 
 /** Clears every filter by navigating to the bare path — a link, not a reset button. */
-export function FilterReset({ href }: { readonly href: string }) {
+export async function FilterReset({ href }: { readonly href: string }) {
+  const t = await getT();
   return (
-    <Link href={href} className="btn btn-secondary h-[38px]">
-      Reset
-    </Link>
+    <Link href={href} className="btn btn-secondary h-[38px]">{t("Reset")}</Link>
   );
 }

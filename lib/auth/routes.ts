@@ -3,6 +3,8 @@
 export const SIGN_IN_PATH = "/sign-in";
 export const REGISTER_PATH = "/register";
 export const RESET_PASSWORD_PATH = "/reset-password";
+/** The code step of a sign-in on an account with two-factor authentication. */
+export const TWO_FACTOR_PATH = "/sign-in/verify";
 
 /** Where a signed-in visitor lands: the workspace opens on the dashboard. */
 export const HOME_PATH = "/dashboard";
@@ -29,6 +31,7 @@ export const AUTH_STATUSES = [
   "password-updated",
   "signed-out",
   "session-expired",
+  "challenge-expired",
 ] as const;
 
 export type AuthStatus = (typeof AUTH_STATUSES)[number];

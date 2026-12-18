@@ -3,6 +3,7 @@
 import { Icon } from "@/components/ui/icon";
 import { NAV_ID, SHELL_ID } from "@/lib/nav";
 import { RAIL_COOKIE, persistPreference } from "@/lib/preferences";
+import { useT } from "@/lib/i18n/client";
 
 /**
  * Flips `data-rail` on the shell, which is all the width change needs.
@@ -13,6 +14,7 @@ import { RAIL_COOKIE, persistPreference } from "@/lib/preferences";
  * the rail is a drawer and `<NavDrawer>` owns this spot instead.
  */
 export function RailToggle() {
+  const t = useT();
   function toggle() {
     const shell = document.getElementById(SHELL_ID);
     if (!shell) {
@@ -28,8 +30,8 @@ export function RailToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label="Collapse or expand the menu"
-      title="Collapse or expand the menu"
+      aria-label={t("Collapse or expand the menu")}
+      title={t("Collapse or expand the menu")}
       aria-controls={NAV_ID}
       className="btn btn-secondary btn-icon hidden lg:inline-flex"
     >

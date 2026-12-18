@@ -45,6 +45,8 @@ import type {
   ColorKey,
   SelectChoice,
 } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
+import type { Translate } from "@/lib/i18n/translate";
 
 /**
  * The category editor: one slide-over behind both the "Add category" button and
@@ -80,11 +82,11 @@ function useEditor(): EditorApi {
   return context;
 }
 
-function saveLabel(isEdit: boolean, isPending: boolean): string {
+function saveLabel(t: Translate, isEdit: boolean, isPending: boolean): string {
   if (isPending) {
-    return "Saving…";
+    return t("Saving…");
   }
-  return isEdit ? "Save changes" : ADD_TITLE;
+  return isEdit ? t("Save changes") : t(ADD_TITLE);
 }
 
 export function CategoryEditorProvider({
@@ -97,6 +99,7 @@ export function CategoryEditorProvider({
   readonly blank: CategoryDraft;
   readonly kinds: readonly SelectChoice[];
 }) {
+  const t = useT();
   const { showToast } = useAppChrome();
   const [editing, setEditing] = useState<CategoryRow | null>(null);
   const [isOpen, setOpen] = useState(false);
@@ -137,7 +140,7 @@ export function CategoryEditorProvider({
 
   /** The sheet stays open until the delete answers, or it unmounts mid-flight. */
   function remove(): void {
-    if (!editing || !window.confirm(`Remove ${editing.name} from the list?`)) {
+    if (!editing || !window.confirm(t("Remove {name} from the list?", { name: editing.name }))) {
       return;
     }
 
@@ -149,7 +152,7 @@ export function CategoryEditorProvider({
         return;
       }
       setOpen(false);
-      showToast(`${name} removed`);
+      showToast(t("{name} removed", { name }));
     });
   }
 
@@ -160,8 +163,8 @@ export function CategoryEditorProvider({
       <SlideOver
         open={isOpen}
         onClose={close}
-        title={isEdit ? "Edit category" : ADD_TITLE}
-        subtitle={editing?.meta ?? ADD_SUBTITLE}
+        title={isEdit ? t("Edit category") : t(ADD_TITLE)}
+        subtitle={editing?.meta ?? t(ADD_SUBTITLE)}
         footer={
           <>
             <button
@@ -170,11 +173,9 @@ export function CategoryEditorProvider({
               disabled={isBusy}
               className="btn btn-primary flex-1"
             >
-              {saveLabel(isEdit, isSaving)}
+              {saveLabel(t, isEdit, isSaving)}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={close}>
-              Cancel
-            </button>
+            <button type="button" className="btn btn-secondary" onClick={close}>{t("Cancel")}</button>
             {editing?.removal.canRemove ? (
               <button
                 type="button"
@@ -182,7 +183,7 @@ export function CategoryEditorProvider({
                 className="btn btn-ghost text-expense ml-auto"
                 onClick={remove}
               >
-                {isRemoving ? "Removing…" : "Remove"}
+                {isRemoving ? t("Removing…") : t("Remove")}
               </button>
             ) : null}
           </>
@@ -222,6 +223,7 @@ function CategoryFields({
   /** Why this category cannot be removed, or "" when it can. */
   readonly keptReason?: string;
 }) {
+  const t = useT();
   const [kind, setKind] = useState<CategoryKind>(draft.kind);
   const [icon, setIcon] = useState<IconKey>(draft.icon);
   const [color, setColor] = useState<ColorKey>(draft.color);
@@ -251,9 +253,9 @@ function CategoryFields({
       <TextField
         id="category-name"
         name={CATEGORY_FIELD.name}
-        label="Category name"
+        label={t("Category name")}
         defaultValue={draft.name}
-        placeholder="Travel"
+        placeholder={t("Travel")}
         minLength={CATEGORY_NAME_MIN_LENGTH}
         maxLength={CATEGORY_NAME_MAX_LENGTH}
         error={fieldErrors[CATEGORY_FIELD.name]}
@@ -265,8 +267,8 @@ function CategoryFields({
       <IconChoiceField
         id="category-icon"
         name={CATEGORY_FIELD.icon}
-        label="Icon"
-        note="Drawn beside the name here, on its budget, and in the ledger."
+        label={t("Icon")}
+        note={t("Drawn beside the name here, on its budget, and in the ledger.")}
         choices={categoryIconChoices(icon)}
         value={icon}
         onChange={chooseIcon}
@@ -275,17 +277,17 @@ function CategoryFields({
       <ColorChoiceField
         id="category-color"
         name={CATEGORY_FIELD.color}
-        label="Colour"
-        note="Its share of every chart that splits spending by category."
+        label={t("Colour")}
+        note={t("Its share of every chart that splits spending by category.")}
         choices={RAMP_STEPS}
-        optionLabel={rampStepLabel}
+        optionLabel={(step) => rampStepLabel(t, step)}
         value={color}
         onChange={setColor}
       />
 
       {keptReason ? (
         <InsetBlock className="p-3.5">
-          <p className="text-row">Kept for now</p>
+          <p className="text-row">{t("Kept for now")}</p>
           <p className="text-meta text-muted mt-1.5">{keptReason}</p>
         </InsetBlock>
       ) : null}
@@ -303,25 +305,25 @@ function KindField({
   readonly kind: CategoryKind;
   readonly onChange: (next: string) => void;
 }) {
+  const t = useT();
   return (
     <div>
       <SelectField
         id="category-kind"
         name={CATEGORY_FIELD.kind}
-        label="Type"
+        label={t("Type")}
         options={kinds}
         value={kind}
         onChange={onChange}
       />
-      <p className="text-meta text-muted mt-1.5">
-        Only a spending category can be budgeted or charted.
-      </p>
+      <p className="text-meta text-muted mt-1.5">{t("Only a spending category can be budgeted or charted.")}</p>
     </div>
   );
 }
 
 /** The button in the list panel's header. */
 export function AddCategoryButton() {
+  const t = useT();
   const { open } = useEditor();
 
   return (
@@ -331,20 +333,21 @@ export function AddCategoryButton() {
       onClick={() => open(null)}
     >
       <Icon name="plus" size={15} />
-      {ADD_TITLE}
+      {t(ADD_TITLE)}
     </button>
   );
 }
 
 /** The pencil on a category row. Icon-only, so it carries the row's name. */
 export function EditCategoryButton({ row }: { readonly row: CategoryRow }) {
+  const t = useT();
   const { open } = useEditor();
 
   return (
     <button
       type="button"
-      aria-label={`Edit ${row.name}`}
-      className="btn btn-secondary btn-icon text-muted hover:text-text size-[30px]"
+      aria-label={t("Edit {name}", { name: row.name })}
+      className="btn btn-icon btn-row"
       onClick={() => open(row)}
     >
       <Icon name="pencil" size={14} />

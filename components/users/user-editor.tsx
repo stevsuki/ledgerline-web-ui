@@ -21,6 +21,8 @@ import { deleteUserAction, saveUserAction } from "@/lib/access/actions";
 import { IDLE_AUTH_STATE, type AuthFormState } from "@/lib/auth/form-state";
 import { PASSWORD_MIN_LENGTH } from "@/lib/auth/fields";
 import type { RoleOption, UserRow } from "@/lib/data/access";
+import { useT } from "@/lib/i18n/client";
+import type { Translate } from "@/lib/i18n/translate";
 
 /** The user editor: one slide-over shared by the toolbar's "Add new user" and every. */
 
@@ -31,11 +33,11 @@ type EditorApi = {
 const EditorContext = createContext<EditorApi | null>(null);
 
 /** Unwound rather than nested, so the pending state reads at a glance. */
-function saveLabel(isEdit: boolean, isPending: boolean): string {
+function saveLabel(t: Translate, isEdit: boolean, isPending: boolean): string {
   if (isPending) {
-    return "Saving…";
+    return t("Saving…");
   }
-  return isEdit ? "Save changes" : "Create user";
+  return isEdit ? t("Save changes") : t("Create user");
 }
 
 function useEditor(): EditorApi {
@@ -53,6 +55,7 @@ export function UserEditorProvider({
   readonly children: ReactNode;
   readonly roles: readonly RoleOption[];
 }) {
+  const t = useT();
   const { showToast } = useAppChrome();
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [isOpen, setOpen] = useState(false);
@@ -89,11 +92,11 @@ export function UserEditorProvider({
       <SlideOver
         open={isOpen}
         onClose={close}
-        title={isEdit ? "Edit user" : "Add new user"}
+        title={isEdit ? t("Edit user") : t("Add new user")}
         subtitle={
           isEdit
-            ? "Changes apply at the next sign-in"
-            : "They can sign in as soon as this is saved"
+            ? t("Changes apply at the next sign-in")
+            : t("They can sign in as soon as this is saved")
         }
         footer={
           <>
@@ -103,11 +106,9 @@ export function UserEditorProvider({
               disabled={isPending}
               className="btn btn-primary flex-1"
             >
-              {saveLabel(isEdit, isPending)}
+              {saveLabel(t, isEdit, isPending)}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={close}>
-              Cancel
-            </button>
+            <button type="button" className="btn btn-secondary" onClick={close}>{t("Cancel")}</button>
           </>
         }
       >
@@ -131,7 +132,7 @@ export function UserEditorProvider({
           <TextField
             id="user-name"
             name={ACCESS_FIELD.fullName}
-            label="Full name"
+            label={t("Full name")}
             required
             defaultValue={editing?.name ?? ""}
             error={state.fieldErrors[ACCESS_FIELD.fullName]}
@@ -140,7 +141,7 @@ export function UserEditorProvider({
           <TextField
             id="user-email"
             name={ACCESS_FIELD.email}
-            label="Email"
+            label={t("Email")}
             type="email"
             required={!isEdit}
             defaultValue={editing?.email ?? ""}
@@ -149,16 +150,14 @@ export function UserEditorProvider({
             inputClassName={isEdit ? "opacity-60" : undefined}
           />
           {isEdit ? (
-            <p className="text-meta text-muted -mt-2.5">
-              The email is the sign-in name and cannot be changed here.
-            </p>
+            <p className="text-meta text-muted -mt-2.5">{t("The email is the sign-in name and cannot be changed here.")}</p>
           ) : null}
 
           {isEdit ? null : (
             <TextField
               id="user-password"
               name={ACCESS_FIELD.password}
-              label="Temporary password"
+              label={t("Temporary password")}
               type="password"
               required
               minLength={PASSWORD_MIN_LENGTH}
@@ -188,12 +187,13 @@ function RoleField({
   readonly defaultValue: string;
   readonly error?: string;
 }) {
+  const t = useT();
   const [roleId, setRoleId] = useState(defaultValue);
   const selected = roles.find((role) => role.id === roleId);
 
   return (
     <>
-      <Field id="user-role" label="Role" error={error}>
+      <Field id="user-role" label={t("Role")} error={error}>
         <select
           id="user-role"
           name={ACCESS_FIELD.roleId}
@@ -211,21 +211,19 @@ function RoleField({
 
       {/* The artboard tags each menu the role grants. */}
       <div className="inset p-3.5">
-        <p className="panel-kicker">
-          Inherited from {selected?.name ?? "this role"}
+        <p className="panel-kicker">{t("Inherited from {name}", { name: selected?.name ?? t("this role") })}
         </p>
         <p className="text-row mt-2">
-          {selected?.description || "This role has no description yet."}
+          {selected?.description || t("This role has no description yet.")}
         </p>
-        <p className="text-meta text-muted mt-2.5">
-          Change permissions on the role itself.
-        </p>
+        <p className="text-meta text-muted mt-2.5">{t("Change permissions on the role itself.")}</p>
       </div>
     </>
   );
 }
 
 export function NewUserButton() {
+  const t = useT();
   const { open } = useEditor();
 
   return (
@@ -234,33 +232,35 @@ export function NewUserButton() {
       className="btn btn-primary h-[38px]"
       onClick={() => open(null)}
     >
-      <Icon name="plus" size={15} />
-      Add new user
-    </button>
+      <Icon name="plus" size={15} />{t("Add new user")}</button>
   );
 }
 
 export function EditUserButton({ user }: { readonly user: UserRow }) {
+  const t = useT();
   const { open } = useEditor();
 
   return (
     <button
       type="button"
-      className="btn btn-secondary text-note"
+      className="btn btn-icon btn-row"
+      aria-label={t("Edit {name}", { name: user.name })}
+      title={t("Edit")}
       onClick={() => open(user)}
     >
-      Edit
+      <Icon name="pencil" size={14} />
     </button>
   );
 }
 
 /** Removal is a form, not a handler. */
 export function RemoveUserButton({ user }: { readonly user: UserRow }) {
+  const t = useT();
   return (
     <form
       action={deleteUserAction}
       onSubmit={(event) => {
-        if (!window.confirm(`Remove ${user.name} from the workspace?`)) {
+        if (!window.confirm(t("Remove {name} from the workspace?", { name: user.name }))) {
           event.preventDefault();
         }
       }}
@@ -268,8 +268,8 @@ export function RemoveUserButton({ user }: { readonly user: UserRow }) {
       <input type="hidden" name={ACCESS_FIELD.id} value={user.id} />
       <button
         type="submit"
-        className="btn btn-ghost"
-        aria-label={`Remove ${user.name}`}
+        className="btn btn-icon btn-row btn-remove"
+        aria-label={t("Remove {name}", { name: user.name })}
       >
         <Icon name="x" size={14} />
       </button>

@@ -134,15 +134,19 @@ export function MeterRow({
 export function LegendItem({
   label,
   fillClass,
+  fillStyle,
 }: {
   readonly label: string;
-  readonly fillClass: string;
+  readonly fillClass?: string;
+  /** A person's own colour, which no class can carry — see `paintStyle`. */
+  readonly fillStyle?: CSSProperties;
 }) {
   return (
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
         className={cx("glass-fill size-2.5 flex-none rounded-[3px]", fillClass)}
+        style={fillStyle}
       />
       {label}
     </li>

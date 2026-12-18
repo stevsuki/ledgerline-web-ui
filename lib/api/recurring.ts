@@ -36,6 +36,8 @@ export type RecurringRecord = {
   /** An ISO day. */
   readonly nextDueDate: string;
   readonly isPaused: boolean;
+  /** The schedule records the payment itself on its due date. */
+  readonly isAutomatic: boolean;
 };
 
 export type RecurringOverviewRecord = {
@@ -79,6 +81,7 @@ function parseRecurring(raw: unknown): RecurringRecord | null {
     frequency: readEnum(raw, "frequency", RECURRING_FREQUENCIES, "monthly"),
     nextDueDate,
     isPaused: readBoolean(raw, "is_paused"),
+    isAutomatic: readBoolean(raw, "auto_record"),
   };
 }
 
@@ -152,6 +155,7 @@ export type RecurringInput = {
   readonly frequency: RecurringFrequency;
   readonly nextDueDate: string;
   readonly isPaused: boolean;
+  readonly isAutomatic: boolean;
 };
 
 function recurringBody(input: RecurringInput): Record<string, unknown> {
@@ -163,6 +167,7 @@ function recurringBody(input: RecurringInput): Record<string, unknown> {
     frequency: input.frequency,
     next_due_date: input.nextDueDate,
     is_paused: input.isPaused,
+    auto_record: input.isAutomatic,
   };
 }
 

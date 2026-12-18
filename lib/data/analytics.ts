@@ -16,68 +16,84 @@ import {
 } from "@/lib/api/wallets";
 import { requireAccessToken } from "@/lib/auth/session";
 import { RAMP_STEPS, colorOrBlank } from "@/lib/category-fields";
-import { isoDayOf, monthLabel, parseIsoDate, todayInJakarta } from "@/lib/dates";
-import { savingStreakLength } from "@/lib/data/goals";
+import { smoothAreaPath, smoothPath, type PlotPoint } from "@/lib/curve";
 import {
-  categorySpend,
-  largestRowIn,
-  lastCheaperMonth,
-  monthTotals,
-  monthlySpendByCategory,
-  priorSpendOn,
-  risingStreak,
-  shareOf,
-  spendByCategory,
-  type CategorySpend,
-} from "@/lib/data/ledger";
-import { firstDaysNames, firstDaysTotal } from "@/lib/data/recurring";
-import type { RecentTransactions } from "@/lib/data/transactions";
+  addDays,
+  isoDayOf,
+  monthLabel,
+  parseIsoDate,
+  todayInJakarta,
+} from "@/lib/dates";
+import { countedAssets, toShares } from "@/lib/data/wallets";
+import { THIS_MONTH, type RecentTransactions } from "@/lib/data/transactions";
 import {
+  DEFAULT_CURRENCY,
   formatBalance,
+  formatCompactMoney,
+  formatMoney,
   formatPercent,
   formatPrecisePercent,
-  formatRupiah,
   formatSignedPercent,
+  shareOf,
 } from "@/lib/format";
+import { roundTicks, topOf } from "@/lib/scale";
 import { squarify, type TreemapTile } from "@/lib/treemap";
 import type { ApiResult } from "@/types/api";
 import type {
-  CategoryKey,
   CurrencyCode,
-  CategoryRank,
-  Insight,
   ColorKey,
+  Sparkline,
   SummaryStat,
   Tone,
   TrendMode,
 } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { plural } from "@/lib/i18n/plural";
+import { errorText } from "@/lib/auth/form-state";
 
 /**
- * Everything the dashboard and the insights screen print, phrased from the
- * ledger's own totals. No figure below is typed: each one is `lib/data/ledger.ts`
- * asked a question and then formatted.
+ * Everything the dashboard prints, phrased from the API's own totals. The
+ * insights screen has its own reader in `lib/data/insights.ts`.
  */
 
 /* ── the trend chart ───────────────────────────────────────────────────── */
 
-/** One bar, scaled and phrased here; the API sends the period and the figures. */
+/** One period, scaled and phrased here; the API sends when it starts and the figures. */
 export type TrendBar = {
+  readonly id: string;
   readonly label: string;
-  readonly incomeHeight: string;
-  readonly expenseHeight: string;
-  /** The same two figures as shares of the window's peak, for a line to plot. */
+  /** The days it covers, for the tooltip — "7–13 December". */
+  readonly title: string;
+  /** Both figures as shares of the axis, 0–1. */
   readonly incomeShare: number;
   readonly expenseShare: number;
-  /** The net against the window's largest net, and which side of zero it fell. */
-  readonly netHeight: string;
-  readonly isLoss: boolean;
+  /** The net as a share of its own axis, below zero where more left than came in. */
+  readonly netShare: number;
   readonly incomeLabel: string;
   readonly expenseLabel: string;
   readonly netLabel: string;
+  readonly isLoss: boolean;
+  /** A week that has not started: nothing in it is not the same as nothing spent. */
+  readonly isAhead: boolean;
+};
+
+/** A gridline, as a share of the axis it sits on. */
+export type TrendTick = {
+  readonly id: string;
+  readonly label: string;
+  readonly share: number;
+};
+
+export type TrendData = {
+  readonly bars: readonly TrendBar[];
+  /** The axis income and expense share. */
+  readonly ticks: readonly TrendTick[];
+  /** The net's own: against the other, a month that broke even would not show. */
+  readonly netTicks: readonly TrendTick[];
 };
 
 const FULL_PERCENT = 100;
-const HEIGHT_PRECISION = 1;
 
 /* ── donut geometry — ported from the artboard's `arc(i)` ──────────────── */
 
@@ -112,6 +128,8 @@ export type DonutSegment = {
   readonly id: string;
   readonly label: string;
   readonly step: ColorKey;
+  /** The entries behind the slice: this category, this month, money out. */
+  readonly href: string;
   readonly path: string;
   readonly percent: string;
   readonly value: string;
@@ -152,187 +170,6 @@ function toneForSpendChange(ratio: number): Tone {
 
 const STAT_DELTA_DIGITS = 1;
 
-/* ── the insights screen ───────────────────────────────────────────────── */
-
-const ORDINALS = [
-  "",
-  "first",
-  "second",
-  "third",
-  "fourth",
-  "fifth",
-  "sixth",
-  "seventh",
-  "eighth",
-  "ninth",
-  "tenth",
-  "eleventh",
-  "twelfth",
-] as const;
-
-function ordinal(count: number): string {
-  return ORDINALS[count] ?? `${count}th`;
-}
-
-/** "Up 34%" / "Down 18%" — a change said out loud rather than signed. */
-function changeWord(ratio: number): string {
-  const direction = ratio >= 0 ? "Up" : "Down";
-  return `${direction} ${formatPercent(Math.abs(ratio))}`;
-}
-
-function subscriptionInsight(): Insight {
-  const subs = categorySpend("subs");
-  const biggest = largestRowIn("subs");
-
-  return {
-    id: "ins-subs",
-    kicker: changeWord(subs.change),
-    icon: "up",
-    tone: "expense",
-    title: `Subscriptions climbed for the ${ordinal(risingStreak("subs"))} month`,
-    body: `${formatRupiah(subs.value)} in August, ${formatRupiah(
-      Math.abs(subs.value - priorSpendOn("subs")),
-    )} more than July. ${biggest.name} is the largest single charge at ${formatRupiah(
-      biggest.amount,
-    )}.`,
-  };
-}
-
-function transportInsight(): Insight {
-  const transport = categorySpend("transport");
-  const cheaper = lastCheaperMonth("transport");
-  const since = cheaper === null ? "your record began" : cheaper;
-
-  return {
-    id: "ins-transport",
-    kicker: changeWord(transport.change),
-    icon: "down",
-    tone: "income",
-    title: `Transport is your cheapest month since ${since}`,
-    body: `${formatRupiah(transport.value)} — ${formatRupiah(
-      Math.abs(transport.value - priorSpendOn("transport")),
-    )} below July, mostly fewer late-night rides.`,
-  };
-}
-
-function savingsInsight(): Insight {
-  const { savingsRate } = monthTotals();
-
-  return {
-    id: "ins-savings",
-    kicker: "Savings rate",
-    icon: "flag",
-    tone: "text",
-    title: `${formatPercent(savingsRate)} kept for the ${ordinal(
-      savingStreakLength(),
-    )} month running`,
-    body: "Two more months at this rate finishes the emergency fund ahead of the December target.",
-  };
-}
-
-function cashFlowInsight(): Insight {
-  const names = firstDaysNames();
-
-  return {
-    id: "ins-cashflow",
-    kicker: "Cash flow",
-    icon: "calendar",
-    tone: "warn",
-    title: `${formatRupiah(firstDaysTotal())} leaves in the first six days of September`,
-    body: `${names.length} scheduled items land before your first invoice clears: ${names.join(", ")}.`,
-  };
-}
-
-export async function getInsights(): Promise<readonly Insight[]> {
-  return [
-    subscriptionInsight(),
-    transportInsight(),
-    savingsInsight(),
-    cashFlowInsight(),
-  ];
-}
-
-/* ── the comparison chart ──────────────────────────────────────────────── */
-
-const COMPARE_TOP_COUNT = 4;
-
-/** The four categories with the most spent across the whole six months. */
-function comparedCategories(): readonly CategorySpend[] {
-  const series = monthlySpendByCategory();
-
-  const totalOver = (key: CategoryKey): number =>
-    series.reduce((total, month) => total + month.spend[key], 0);
-
-  return [...spendByCategory()]
-    .sort((a, b) => totalOver(b.key) - totalOver(a.key))
-    .slice(0, COMPARE_TOP_COUNT);
-}
-
-export type ComparePart = {
-  readonly id: string;
-  readonly step: ColorKey;
-  readonly height: string;
-  readonly title: string;
-};
-
-export type CompareColumn = {
-  readonly label: string;
-  readonly parts: readonly ComparePart[];
-};
-
-export async function getCategoryComparison(): Promise<
-  readonly CompareColumn[]
-> {
-  const charted = comparedCategories();
-  const series = monthlySpendByCategory();
-
-  // Scaled against the tallest stack rather than a constant, so a month that
-  // outgrows the old ceiling cannot draw itself past the top of the panel.
-  const tallest = Math.max(
-    ...series.map((month) =>
-      charted.reduce((total, entry) => total + month.spend[entry.key], 0),
-    ),
-  );
-
-  return series.map((month) => ({
-    label: month.label,
-    parts: charted.map((entry) => {
-      const value = month.spend[entry.key];
-      return {
-        id: `${month.label}-${entry.key}`,
-        step: entry.step,
-        height: `${(shareOf(value, tallest) * FULL_PERCENT).toFixed(HEIGHT_PRECISION)}%`,
-        title: `${entry.label} · ${formatRupiah(value)}`,
-      };
-    }),
-  }));
-}
-
-export const COMPARE_LEGEND = comparedCategories().map((entry) => ({
-  id: entry.key,
-  label: entry.label,
-  step: entry.step,
-}));
-
-/* ── the ranking ───────────────────────────────────────────────────────── */
-
-const RANKING_COUNT = 6;
-const RANK_DIGITS = 2;
-
-export async function getCategoryRanking(): Promise<readonly CategoryRank[]> {
-  return [...spendByCategory()]
-    .sort((a, b) => b.value - a.value)
-    .slice(0, RANKING_COUNT)
-    .map((entry, index) => ({
-      rank: String(index + 1).padStart(RANK_DIGITS, "0"),
-      label: entry.label,
-      value: formatRupiah(entry.value),
-      delta: formatSignedPercent(entry.change),
-      deltaTone: toneForSpendChange(entry.change),
-    }));
-}
-
-
 /* ── the dashboard, from the API ───────────────────────────────────────── */
 
 /**
@@ -368,15 +205,6 @@ function deltaOf(ratio: number | null, tone: Tone, note: string, missingNote: st
   };
 }
 
-function plural(count: number, noun: string): string {
-  return count === 1 ? `${count} ${noun}` : `${count} ${noun}s`;
-}
-
-/** The one plural here that is not an "s". */
-function pluralEntries(count: number): string {
-  return count === 1 ? "1 entry" : `${count} entries`;
-}
-
 /** Expense is stored negative; a spend reads as a magnitude. */
 function spentOf(period: TransactionPeriodRecord): number {
   return -period.moneyOut;
@@ -408,61 +236,62 @@ function drivenBy(
 
 const NOTHING_LAST_MONTH = "no figure last month";
 
-function balanceStat(
+function balanceStat(t: Translate, 
   held: number,
   overview: TransactionOverviewRecord,
   blockedNote: string,
 ): SummaryStat {
   // What the month opened with, read back from what it holds now. It only holds
-  // while the headline counts every wallet — see `dashboardBalanceBlocked`.
-  const opening = held - overview.current.net;
+  // while the headline counts every wallet — see `dashboardBalanceBlocked`. A
+  // transfer to a wallet the headline leaves out moved it too, so it comes off.
+  const opening = held - overview.current.net - overview.transferNet;
   const ratio = blockedNote === "" ? changeAgainst(held, opening) : null;
 
   return {
     id: "balance",
-    label: "Total balance",
-    value: formatRupiah(held),
+    label: t("Total balance"),
+    value: formatBalance(held, overview.baseCurrency),
     icon: "wallet",
     iconTone: "muted",
     valueTone: "text",
     ...deltaOf(
       ratio,
       ratio !== null && ratio < 0 ? "expense" : "income",
-      "vs the start of the month",
-      blockedNote === "" ? NOTHING_LAST_MONTH : blockedNote,
+      t("vs the start of the month"),
+      blockedNote === "" ? t(NOTHING_LAST_MONTH) : blockedNote,
     ),
   };
 }
 
-function incomeStat(overview: TransactionOverviewRecord, monthName: string): SummaryStat {
+function incomeStat(t: Translate, overview: TransactionOverviewRecord, monthName: string): SummaryStat {
   const { current, previous } = overview;
   const ratio = changeAgainst(current.moneyIn, previous.moneyIn);
 
   return {
     id: "income",
-    label: `Income, ${monthName}`,
-    value: formatRupiah(current.moneyIn),
+    label: t("Income, {monthName}", { monthName }),
+    value: formatMoney(current.moneyIn, overview.baseCurrency),
     icon: "up",
     iconTone: "income",
     valueTone: "income",
     ...deltaOf(
       ratio,
       ratio !== null && ratio < 0 ? "expense" : "income",
-      pluralEntries(current.incomeEntries),
-      NOTHING_LAST_MONTH,
+      plural(t, current.incomeEntries, "entry", "entries"),
+      t(NOTHING_LAST_MONTH),
     ),
   };
 }
 
-function expenseStat(overview: TransactionOverviewRecord, monthName: string): SummaryStat {
+function expenseStat(t: Translate, overview: TransactionOverviewRecord, monthName: string): SummaryStat {
   const { current, previous } = overview;
   const ratio = changeAgainst(spentOf(current), spentOf(previous));
   const leader = drivenBy(current.byCategory, previous.byCategory);
 
   return {
     id: "expense",
-    label: `Expense, ${monthName}`,
-    value: formatRupiah(spentOf(current)),
+    label: t("Expense, {monthName}", { monthName }),
+    value: formatMoney(spentOf(current), overview.baseCurrency),
     icon: "down",
     iconTone: "expense",
     valueTone: "text",
@@ -470,41 +299,41 @@ function expenseStat(overview: TransactionOverviewRecord, monthName: string): Su
       ratio,
       toneForSpendChange(ratio ?? 0),
       leader === ""
-        ? pluralEntries(current.expenseEntries)
-        : `driven by ${leader.toLowerCase()}`,
-      NOTHING_LAST_MONTH,
+        ? plural(t, current.expenseEntries, "entry", "entries")
+        : t("driven by {leader}", { leader: leader.toLowerCase() }),
+      t(NOTHING_LAST_MONTH),
     ),
   };
 }
 
 /** Not a month-on-month change: the share of what came in that stayed in. */
-function keptDelta(net: number, moneyIn: number): Delta {
+function keptDelta(t: Translate, net: number, moneyIn: number): Delta {
   if (moneyIn <= 0) {
-    return { delta: NO_DELTA, deltaTone: "muted", deltaNote: "no income this month" };
+    return { delta: NO_DELTA, deltaTone: "muted", deltaNote: t("no income this month") };
   }
   // A month that spent more than it earned kept nothing; a negative share of
   // income is a figure nobody can act on, so the line says what happened.
   if (net < 0) {
-    return { delta: NO_DELTA, deltaTone: "muted", deltaNote: "spent more than came in" };
+    return { delta: NO_DELTA, deltaTone: "muted", deltaNote: t("spent more than came in") };
   }
   return {
     delta: formatPrecisePercent(shareOf(net, moneyIn)),
     deltaTone: "income",
-    deltaNote: "of income kept",
+    deltaNote: t("of income kept"),
   };
 }
 
-function savedStat(overview: TransactionOverviewRecord): SummaryStat {
+function savedStat(t: Translate, overview: TransactionOverviewRecord): SummaryStat {
   const { net, moneyIn } = overview.current;
 
   return {
     id: "saved",
-    label: "Net saved",
+    label: t("Net saved"),
     value: formatBalance(net, overview.baseCurrency),
     icon: "flag",
     iconTone: "accent",
     valueTone: net < 0 ? "expense" : "text",
-    ...keptDelta(net, moneyIn),
+    ...keptDelta(t, net, moneyIn),
   };
 }
 
@@ -518,14 +347,14 @@ function savedStat(overview: TransactionOverviewRecord): SummaryStat {
  * the black, so while one is overdrawn the figure the net is taken off is not the
  * figure the net moved. Both are hidden rather than approximated.
  */
-function dashboardBalanceBlocked(
+function dashboardBalanceBlocked(t: Translate, 
   wallets: readonly WalletRecord[],
   base: CurrencyCode,
   overdrawn: number,
   monthStartIso: string,
 ): string {
   if (overdrawn !== 0) {
-    return "a wallet is overdrawn";
+    return t("a wallet is overdrawn");
   }
 
   const restated = wallets.some(
@@ -534,7 +363,7 @@ function dashboardBalanceBlocked(
       wallet.currency === base &&
       isoDayOf(wallet.balanceUpdatedAt) >= monthStartIso,
   );
-  return restated ? "a balance was restated this month" : "";
+  return restated ? t("a balance was restated this month") : "";
 }
 
 /* ── the donut ─────────────────────────────────────────────────────────── */
@@ -544,9 +373,10 @@ function stepOf(color: string, index: number): ColorKey {
   return colorOrBlank(color) || RAMP_STEPS[index % RAMP_STEPS.length];
 }
 
-function toDonut(
+function toDonut(t: Translate, 
   categories: readonly CategorySpendRecord[],
   monthName: string,
+  base: CurrencyCode,
 ): { readonly donut: DonutData; readonly caption: string } {
   const total = categories.reduce((sum, entry) => sum + entry.spent, 0);
 
@@ -570,9 +400,10 @@ function toDonut(
       id: entry.categoryId,
       label: entry.name,
       step: stepOf(entry.color, index),
+      href: spendingHref(t, entry.categoryId),
       path: arcPath(start, end - SLICE_GAP),
       percent: formatPercent(share),
-      value: formatRupiah(entry.spent),
+      value: formatMoney(entry.spent, base),
       share,
       width: widthOf(share),
       barWidth: widthOf(shareOf(entry.spent, largest)),
@@ -583,72 +414,170 @@ function toDonut(
   return {
     donut: {
       segments,
-      totalLabel: "Total spent",
-      totalValue: formatRupiah(total),
-      totalNote: pluralCategories(categories.length),
+      totalLabel: t("Total spent"),
+      totalValue: formatMoney(total, base),
+      totalNote: plural(t, categories.length, "category", "categories"),
     },
-    caption: `${monthName} · ${formatRupiah(total)}`,
+    caption: `${monthName} · ${formatMoney(total, base)}`,
   };
 }
 
-const NO_TILE: TreemapTile = { left: 0, top: 0, width: 0, height: 0 };
-
-function pluralCategories(count: number): string {
-  return count === 1 ? "1 category" : `${count} categories`;
+/** The ledger, narrowed to what a slice was summed from. */
+function spendingHref(t: Translate, categoryId: string): string {
+  const query = new URLSearchParams({
+    category: categoryId,
+    type: "expense",
+    range: t(THIS_MONTH),
+  });
+  return `/transactions?${query.toString()}`;
 }
+
+const NO_TILE: TreemapTile = { left: 0, top: 0, width: 0, height: 0 };
 
 /* ── the bar chart ─────────────────────────────────────────────────────── */
 
 const SHORT_MONTH_LENGTH = 3;
 
-function shortMonth(start: string): string {
+function shortMonth(t: Translate, start: string): string {
   const date = new Date(start);
-  return monthLabel(date).split(" ")[0].slice(0, SHORT_MONTH_LENGTH);
+  return monthLabel(t, date).split(" ")[0].slice(0, SHORT_MONTH_LENGTH);
 }
 
-function toBars(
+/** "7–13 December", cut to the month the weeks are counted in. */
+function weekTitle(t: Translate, startIso: string, monthStart: Date): string {
+  const start = parseIsoDate(startIso);
+  if (start === null) {
+    return startIso;
+  }
+  const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
+  const sunday = addDays(start, DAYS_TO_SUNDAY);
+  const from = start < monthStart ? monthStart : start;
+  const to = sunday > monthEnd ? monthEnd : sunday;
+  const month = monthLabel(t, monthStart).split(" ")[0];
+  return from.getDate() === to.getDate()
+    ? `${from.getDate()} ${month}`
+    : `${from.getDate()}–${to.getDate()} ${month}`;
+}
+
+const DAYS_TO_SUNDAY = 6;
+
+function toTicks(
+  marks: readonly number[],
+  base: CurrencyCode,
+): readonly TrendTick[] {
+  const top = topOf(marks);
+  return marks.map((value) => ({
+    id: String(value),
+    label: formatCompactMoney(value, base),
+    share: shareOf(value, top),
+  }));
+}
+
+function toTrend(t: Translate, 
   points: readonly TrendPointRecord[],
   mode: TrendMode,
-): readonly TrendBar[] {
-  // Bars are scaled against the tallest figure in the window, so the chart fills
-  // its box whatever the month's size.
-  const peak = Math.max(
-    0,
-    ...points.map((point) => Math.max(point.moneyIn, -point.moneyOut)),
+  base: CurrencyCode,
+  today: string,
+): TrendData {
+  // Both series read one axis, and the axis ends on a round number past the
+  // tallest figure, so every gridline is a sum somebody can say out loud.
+  const marks = roundTicks(
+    Math.max(
+      0,
+      ...points.map((point) => Math.max(point.moneyIn, -point.moneyOut)),
+    ),
   );
 
   // The net has a scale of its own: it is the difference of the two, so against
   // their peak a month that broke nearly even would be a bar too short to see.
-  const netPeak = Math.max(
-    0,
-    ...points.map((point) => Math.abs(point.moneyIn + point.moneyOut)),
+  const netMarks = roundTicks(
+    Math.max(
+      0,
+      ...points.map((point) => Math.abs(point.moneyIn + point.moneyOut)),
+    ),
   );
 
-  const height = (value: number, against: number): string =>
-    `${(shareOf(value, against) * FULL_PERCENT).toFixed(HEIGHT_PRECISION)}%`;
+  const monthStart =
+    parseIsoDate(`${today.slice(0, MONTH_ISO_LENGTH)}-01`) ?? new Date();
 
-  return points.map((point, index) => {
+  const bars = points.map((point, index) => {
     const spent = -point.moneyOut;
     const net = point.moneyIn - spent;
+    const start = isoDayOf(point.start);
+    const isWeekly = mode === "weekly";
     return {
-      label: mode === "weekly" ? `W${index + 1}` : shortMonth(point.start),
-      incomeHeight: height(point.moneyIn, peak),
-      expenseHeight: height(spent, peak),
-      incomeShare: shareOf(point.moneyIn, peak),
-      expenseShare: shareOf(spent, peak),
-      netHeight: height(Math.abs(net), netPeak),
+      id: point.start,
+      label: isWeekly ? `W${index + 1}` : shortMonth(t, point.start),
+      title: isWeekly
+        ? weekTitle(t, start, monthStart)
+        : monthLabel(t, new Date(point.start)),
+      incomeShare: shareOf(point.moneyIn, topOf(marks)),
+      expenseShare: shareOf(spent, topOf(marks)),
+      netShare: shareOf(net, topOf(netMarks)),
+      incomeLabel: formatMoney(point.moneyIn, base),
+      expenseLabel: formatMoney(spent, base),
+      netLabel: formatBalance(net, base),
       isLoss: net < 0,
-      incomeLabel: formatRupiah(point.moneyIn),
-      expenseLabel: formatRupiah(spent),
-      netLabel: formatRupiah(net),
+      isAhead: start > today && point.moneyIn === 0 && spent === 0,
     };
   });
+
+  return {
+    // A month with nothing on record is a sentence, not a row of empty columns.
+    bars: topOf(marks) === 0 ? [] : bars,
+    ticks: toTicks(marks, base),
+    netTicks: toTicks(netMarks, base),
+  };
 }
 
-function trendLabel(mode: TrendMode, count: number, monthName: string): string {
+const EMPTY_TREND: TrendData = { bars: [], ticks: [], netTicks: [] };
+
+/* ── the line behind a stat ────────────────────────────────────────────── */
+
+const SPARK_TOP = 12;
+const SPARK_FLOOR = 88;
+const MIN_SPARK_POINTS = 2;
+
+/** Six monthly figures as a line in a 100×100 box, or nothing to draw yet. */
+function toSpark(values: readonly number[], tone: Tone): Sparkline | undefined {
+  const recorded = values.filter((value) => value !== 0).length;
+  if (recorded < MIN_SPARK_POINTS) {
+    return undefined;
+  }
+  const lowest = Math.min(0, ...values);
+  const range = Math.max(...values) - lowest;
+  const points: readonly PlotPoint[] = values.map((value, index) => ({
+    x: (index / (values.length - 1)) * FULL_PERCENT,
+    y: SPARK_FLOOR - shareOf(value - lowest, range) * (SPARK_FLOOR - SPARK_TOP),
+  }));
+  const end = points[points.length - 1];
+  return {
+    line: smoothPath(points),
+    area: smoothAreaPath(points, FULL_PERCENT),
+    endX: end.x,
+    endY: end.y,
+    tone,
+  };
+}
+
+type Sparks = {
+  readonly income?: Sparkline;
+  readonly expense?: Sparkline;
+  readonly saved?: Sparkline;
+};
+
+function sparksOf(points: readonly TrendPointRecord[]): Sparks {
+  return {
+    income: toSpark(points.map((point) => point.moneyIn), "income"),
+    expense: toSpark(points.map((point) => -point.moneyOut), "expense"),
+    saved: toSpark(points.map((point) => point.moneyIn + point.moneyOut), "accent"),
+  };
+}
+
+function trendLabel(t: Translate, mode: TrendMode, count: number, monthName: string): string {
   return mode === "weekly"
-    ? `Weeks 1–${count}, ${monthName}`
-    : `${count} months to ${monthName}`;
+    ? t("Weeks 1–{count}, {monthName}", { count, monthName })
+    : t("{count} months to {monthName}", { count, monthName });
 }
 
 /* ── the screen ────────────────────────────────────────────────────────── */
@@ -660,19 +589,21 @@ export type DashboardScreen = {
   readonly donutCaption: string;
   /** What went wrong with the month's figures; the stats and the donut share it. */
   readonly monthError: string;
-  readonly bars: readonly TrendBar[];
+  readonly trend: TrendData;
   readonly trendLabel: string;
   readonly trendError: string;
   /** Rows in another currency, which none of the figures above absorb. */
   readonly uncountedNote: string;
 };
 
-const EMPTY_DONUT: DonutData = {
-  segments: [],
-  totalLabel: "Total spent",
-  totalValue: formatRupiah(0),
-  totalNote: pluralCategories(0),
-};
+function emptyDonut(t: Translate): DonutData {
+  return {
+    segments: [],
+    totalLabel: t("Total spent"),
+    totalValue: formatMoney(0, DEFAULT_CURRENCY),
+    totalNote: plural(t, 0, "category", "categories"),
+  };
+}
 
 /** Days left in the month a day falls in, counted from the real calendar. */
 function daysLeftInMonth(todayIso: string): number {
@@ -684,10 +615,10 @@ function daysLeftInMonth(todayIso: string): number {
   return lastDay - today.getDate();
 }
 
-function uncountedNote(count: number): string {
+function uncountedNote(t: Translate, count: number): string {
   return count === 0
     ? ""
-    : `${pluralEntries(count)} in another currency, not counted here`;
+    : t("{count} in another currency, not counted here", { count: plural(t, count, "entry", "entries") });
 }
 
 /**
@@ -699,37 +630,54 @@ function uncountedNote(count: number): string {
  * the stats and the donut fail as a pair.
  */
 export async function getDashboardScreen(mode: TrendMode): Promise<DashboardScreen> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
-  const [overview, trend, walletOverview, wallets] = await Promise.all([
+  // The stat cards draw six months whatever range the chart is on; on the
+  // monthly one that is the same answer, so it is asked for once.
+  const monthlyRead = fetchTransactionTrend(accessToken, "monthly");
+  const [overview, trend, monthly, walletOverview, wallets] = await Promise.all([
     fetchTransactionOverview(accessToken),
-    fetchTransactionTrend(accessToken, mode),
+    mode === "monthly" ? monthlyRead : fetchTransactionTrend(accessToken, mode),
+    monthlyRead,
     fetchWalletOverview(accessToken),
     listWallets(accessToken),
   ]);
 
   const today = todayInJakarta();
   const monthStartIso = `${today.slice(0, MONTH_ISO_LENGTH)}-01`;
-  const monthName = monthLabel(new Date(monthStartIso));
-  const subtitle = `${monthName} · ${plural(daysLeftInMonth(today), "day")} left in the cycle`;
+  const monthName = monthLabel(t, new Date(monthStartIso));
+  const subtitle = t("{monthName} · {today} left in the cycle", { monthName, today: plural(t, daysLeftInMonth(today), "day") });
 
   const monthReadable = overview.ok && walletOverview.ok;
   const month = monthReadable
-    ? toDonut(overview.data.current.byCategory, monthName)
-    : { donut: EMPTY_DONUT, caption: monthName };
+    ? toDonut(t, 
+        overview.data.current.byCategory,
+        monthName,
+        overview.data.baseCurrency,
+      )
+    : { donut: emptyDonut(t), caption: monthName };
 
   let stats: readonly SummaryStat[] = [];
   if (monthReadable) {
-    const blocked = dashboardBalanceBlocked(
+    const blocked = dashboardBalanceBlocked(t, 
       wallets.ok ? wallets.data : [],
       walletOverview.data.baseCurrency,
       walletOverview.data.overdrawn,
       monthStartIso,
     );
+    const { baseCurrency, totalHeld } = walletOverview.data;
+    const sparks = sparksOf(monthly.ok ? monthly.data.points : []);
     stats = [
-      balanceStat(walletOverview.data.totalHeld, overview.data, blocked),
-      incomeStat(overview.data, monthName),
-      expenseStat(overview.data, monthName),
-      savedStat(overview.data),
+      {
+        ...balanceStat(t, totalHeld, overview.data, blocked),
+        split: toShares(
+          countedAssets(wallets.ok ? wallets.data : [], baseCurrency),
+          totalHeld,
+        ),
+      },
+      { ...incomeStat(t, overview.data, monthName), spark: sparks.income },
+      { ...expenseStat(t, overview.data, monthName), spark: sparks.expense },
+      { ...savedStat(t, overview.data), spark: sparks.saved },
     ];
   }
 
@@ -738,11 +686,13 @@ export async function getDashboardScreen(mode: TrendMode): Promise<DashboardScre
     stats,
     donut: month.donut,
     donutCaption: month.caption,
-    monthError: monthError(overview, walletOverview),
-    bars: trend.ok ? toBars(trend.data.points, mode) : [],
-    trendLabel: trendLabel(mode, trend.ok ? trend.data.points.length : 0, monthName),
-    trendError: trend.ok ? "" : trend.error.message,
-    uncountedNote: overview.ok ? uncountedNote(overview.data.otherEntries) : "",
+    monthError: monthError(t, overview, walletOverview),
+    trend: trend.ok
+      ? toTrend(t, trend.data.points, mode, trend.data.baseCurrency, today)
+      : EMPTY_TREND,
+    trendLabel: trendLabel(t, mode, trend.ok ? trend.data.points.length : 0, monthName),
+    trendError: trend.ok ? "" : errorText(t, trend.error),
+    uncountedNote: overview.ok ? uncountedNote(t, overview.data.otherEntries) : "",
   };
 }
 
@@ -783,22 +733,22 @@ const HIDDEN_CHECKLIST: SetupChecklist = {
   show: false,
 };
 
-function categoryHint(count: number): string {
+function categoryHint(t: Translate, count: number): string {
   return count === 0
-    ? "Add the first one to file a transaction against it"
-    : `${pluralCategories(count)} were set up for you`;
+    ? t("Add the first one to file a transaction against it")
+    : t("{count} were set up for you", { count: plural(t, count, "category", "categories") });
 }
 
-function walletHint(count: number): string {
+function walletHint(t: Translate, count: number): string {
   return count === 0
-    ? "Where the money sits — cash, a bank account, an e-wallet"
-    : `${plural(count, "wallet")} on this account`;
+    ? t("Where the money sits — cash, a bank account, an e-wallet")
+    : t("{count} on this account", { count: plural(t, count, "wallet") });
 }
 
-function entryHint(hasEntry: boolean): string {
+function entryHint(t: Translate, hasEntry: boolean): string {
   return hasEntry
-    ? "Your ledger is running"
-    : "The first income or expense fills every panel below";
+    ? t("Your ledger is running")
+    : t("The first income or expense fills every panel below");
 }
 
 /**
@@ -809,6 +759,7 @@ function entryHint(hasEntry: boolean): string {
 export async function getSetupChecklist(
   recent: RecentTransactions,
 ): Promise<SetupChecklist> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const [categories, wallets] = await Promise.all([
     listCategories(accessToken),
@@ -826,27 +777,27 @@ export async function getSetupChecklist(
   const steps: readonly SetupStep[] = [
     {
       id: "categories",
-      label: "Categories ready",
-      hint: categoryHint(categories.data.length),
+      label: t("Categories ready"),
+      hint: categoryHint(t, categories.data.length),
       done: categories.data.length > 0,
       href: "/categories",
-      action: "Add category",
+      action: t("Add category"),
     },
     {
       id: "wallet",
-      label: "Add a wallet",
-      hint: walletHint(wallets.data.length),
+      label: t("Add a wallet"),
+      hint: walletHint(t, wallets.data.length),
       done: wallets.data.length > 0,
       href: "/wallets",
-      action: "Add wallet",
+      action: t("Add wallet"),
     },
     {
       id: "entry",
-      label: "Record a transaction",
-      hint: entryHint(hasEntry),
+      label: t("Record a transaction"),
+      hint: entryHint(t, hasEntry),
       done: hasEntry,
       href: "",
-      action: "Add transaction",
+      action: t("Add transaction"),
     },
   ];
 
@@ -855,11 +806,12 @@ export async function getSetupChecklist(
 }
 
 function monthError(
+  t: Translate,
   overview: ApiResult<TransactionOverviewRecord>,
   walletOverview: ApiResult<WalletOverviewRecord>,
 ): string {
   if (!overview.ok) {
-    return overview.error.message;
+    return errorText(t, overview.error);
   }
-  return walletOverview.ok ? "" : walletOverview.error.message;
+  return walletOverview.ok ? "" : errorText(t, walletOverview.error);
 }

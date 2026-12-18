@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AppScreen } from "@/components/shell/app-screen";
+import { ExportMenu } from "@/components/transactions/export-menu";
 import { LedgerRow } from "@/components/transactions/rows";
 import { OpenTransactionButton } from "@/components/ui/action-button";
 import { FilterForm } from "@/components/ui/filter-form";
@@ -20,49 +21,44 @@ import {
   RANGE_FILTER_OPTIONS,
   TRANSACTION_PAGE_SIZES,
   TYPE_FILTER_OPTIONS,
-  TYPE_FILTER_VALUES,
   getTransactionFilterOptions,
   getTransactions,
+  readLedgerFilters,
 } from "@/lib/data/transactions";
-import { transactionsSubtitle } from "@/lib/data/ledger";
 import { formatSignedSums } from "@/lib/format";
 import { PAGE_META } from "@/lib/nav";
-import { readOption, readPage, readSize, readText } from "@/lib/search-params";
+import { readPage, readSize } from "@/lib/search-params";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
+import { translateLabels } from "@/lib/i18n/translate";
 
-export const metadata: Metadata = { title: PAGE_META.transactions.title };
+export const generateMetadata = titled(PAGE_META.transactions.title);
 
 const BASE_PATH = "/transactions";
+const IMPORT_PATH = "/transactions/import";
 
 export default async function TransactionsPage(
   props: Readonly<PageProps<"/transactions">>,
 ) {
+  const t = await getT();
   const params = await props.searchParams;
 
   // The category and wallet dropdowns are read live, so their allowed values
   // are known before a filter can be validated against them.
   const options = await getTransactionFilterOptions();
-  const categoryValues = options.categories.map((option) => option.value);
-  const walletValues = options.wallets.map((option) => option.value);
-
   const filters = {
-    query: readText(params, "q"),
-    category: readOption(params, "category", categoryValues),
-    wallet: readOption(params, "wallet", walletValues),
-    type: readOption(params, "type", TYPE_FILTER_VALUES),
-    range: readOption(params, "range", RANGE_FILTER_OPTIONS),
+    ...readLedgerFilters(params, options),
     page: readPage(params),
     size: readSize(params, TRANSACTION_PAGE_SIZES),
   };
 
-  const { groups, stats, page, isEmpty, error } = await getTransactions(filters);
+  const { subtitle, groups, stats, page, isEmpty, error } =
+    await getTransactions(filters);
 
   return (
-    <AppScreen
-      title={PAGE_META.transactions.title}
-      subtitle={transactionsSubtitle()}
-    >
+    <AppScreen title={t(PAGE_META.transactions.title)} subtitle={subtitle}>
       <ScreenStack>
-        <Panel className="p-3.5">
+        <Panel className="relative p-3.5">
           <FilterForm
             action={BASE_PATH}
             className="flex flex-wrap items-end gap-2.5"
@@ -70,48 +66,52 @@ export default async function TransactionsPage(
             <SearchInput
               id="tx-search"
               name="q"
-              label="Search transactions"
-              placeholder="Merchant or note"
+              label={t("Search transactions")}
+              placeholder={t("Merchant or note")}
               defaultValue={filters.query}
-              className="`min-w-47.5 flex-1"
+              className="min-w-47.5 flex-1"
             />
             <FilterSelect
               id="tx-filter-category"
               name="category"
-              label="Category"
+              label={t("Category")}
               options={options.categories}
               value={filters.category}
             />
             <FilterSelect
               id="tx-filter-wallet"
               name="wallet"
-              label="Wallet"
+              label={t("Wallet")}
               options={options.wallets}
               value={filters.wallet}
             />
             <FilterSelect
               id="tx-filter-range"
               name="range"
-              label="Date range"
-              options={RANGE_FILTER_OPTIONS}
+              label={t("Date range")}
+              options={RANGE_FILTER_OPTIONS.map((range) => ({
+                  value: range,
+                  label: t(range),
+                }))}
               value={filters.range}
               minWidth={140}
             />
             <FilterSelect
               id="tx-filter-type"
               name="type"
-              label="Type"
-              options={TYPE_FILTER_OPTIONS}
+              label={t("Type")}
+              options={translateLabels(t, TYPE_FILTER_OPTIONS)}
               value={filters.type}
               minWidth={130}
             />
             <FilterSubmit />
-            <div className="ml-auto flex gap-2">
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
               <FilterReset href={BASE_PATH} />
+              <Link href={IMPORT_PATH} className="btn btn-secondary h-9.5">
+                <Icon name="arrow-up" size={15} />{t("Import")}</Link>
+              <ExportMenu params={params} scope={subtitle} />
               <OpenTransactionButton className="btn btn-primary h-9.5">
-                <Icon name="plus" size={15} />
-                New
-              </OpenTransactionButton>
+                <Icon name="plus" size={15} />{t("New")}</OpenTransactionButton>
             </div>
           </FilterForm>
         </Panel>
@@ -130,7 +130,7 @@ export default async function TransactionsPage(
                   {formatSignedSums(group.net)}
                 </span>
               </h2>
-              <ul>
+              <ul className="cascade">
                 {group.items.map((item) => (
                   <LedgerRow key={item.id} item={item} />
                 ))}
@@ -140,9 +140,9 @@ export default async function TransactionsPage(
 
           {isEmpty ? (
             <EmptyState
-              message={error || "No transactions match these filters."}
+              message={error || t("No transactions match these filters.")}
               resetHref={BASE_PATH}
-              resetLabel={error ? "Try again" : "Clear them"}
+              resetLabel={error ? t("Try again") : t("Clear them")}
             />
           ) : null}
 

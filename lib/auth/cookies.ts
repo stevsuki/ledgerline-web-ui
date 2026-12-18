@@ -6,6 +6,18 @@ export const ACCESS_COOKIE = "ll-access";
 export const REFRESH_COOKIE = "ll-refresh";
 export const RESET_COOKIE = "ll-reset";
 
+/** The two-factor challenge between the password and the code. */
+export const CHALLENGE_COOKIE = "ll-2fa";
+
+/**
+ * "Remember this device": lets the backend skip the code step. It outlives
+ * sign-out on purpose, so it is not in SESSION_COOKIES.
+ */
+export const TRUSTED_DEVICE_COOKIE = "ll-trusted";
+
+/** Mirrors the backend's `TWO_FACTOR_TRUSTED_DEVICE_TTL` (720h). */
+export const TRUSTED_DEVICE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
 /** Records that the person ticked "Keep me signed in". */
 export const PERSIST_COOKIE = "ll-persist";
 export const PERSIST_VALUE = "1";
@@ -85,4 +97,5 @@ export const SESSION_COOKIES = [
   REFRESH_COOKIE,
   RESET_COOKIE,
   PERSIST_COOKIE,
+  CHALLENGE_COOKIE,
 ] as const;

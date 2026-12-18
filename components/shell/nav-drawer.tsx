@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { NAV_ID, SHELL_ID } from "@/lib/nav";
+import { useT } from "@/lib/i18n/client";
 
 /** Below `lg` the rail is a drawer; this opens it and closes it again. */
 export function NavDrawer() {
+  const t = useT();
   const pathname = usePathname();
 
   // Held as the route the drawer was opened on rather than a boolean.
@@ -41,7 +43,7 @@ export function NavDrawer() {
     <>
       <button
         type="button"
-        aria-label="Open navigation"
+        aria-label={t("Open navigation")}
         aria-expanded={isOpen}
         aria-controls={NAV_ID}
         onClick={() => setOpenedAt(pathname)}
@@ -53,7 +55,7 @@ export function NavDrawer() {
       {/* Fixed, so where it sits in the DOM makes no difference to the page. */}
       <button
         type="button"
-        aria-label="Close navigation"
+        aria-label={t("Close navigation")}
         onClick={() => setOpenedAt(null)}
         className="nav-backdrop animate-fade cursor-default"
       />

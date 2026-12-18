@@ -1,7 +1,9 @@
 import type { IconKey } from "@/lib/icon-choice";
 import { fetchCategoryOptions, listCategories } from "@/lib/api/categories";
 import {
+  listFrequentTransactions,
   listTransactions,
+  type TransactionFilterQuery,
   type TransactionGroupRecord,
   type TransactionItemRecord,
   type TransactionSummaryRecord,
@@ -10,6 +12,7 @@ import { fetchWalletOptions } from "@/lib/api/wallets";
 import { requireAccessToken } from "@/lib/auth/session";
 import { CATEGORIES } from "@/lib/data/categories";
 import {
+  JAKARTA_OFFSET,
   addDays,
   clockTimeOf,
   formatDayHeading,
@@ -20,8 +23,9 @@ import {
   toIsoDate,
 } from "@/lib/dates";
 import { pagedFromTotal, type Paged } from "@/lib/pagination";
+import { readOption, readText, type RawSearchParams } from "@/lib/search-params";
 import {
-  BASE_CURRENCY,
+  DEFAULT_CURRENCY,
   formatFigure,
   formatMoney,
   formatSignedMoney,
@@ -29,128 +33,25 @@ import {
   formatSums,
 } from "@/lib/format";
 import type {
-  CategoryKey,
+  CategoryChoice,
   CategoryKind,
   CurrencyCode,
+  FrequentEntry,
   LedgerDay,
   LedgerItem,
   MiniStat,
   MoneySum,
   RecentEntry,
-  Transaction,
-  WalletName,
+  TransactionDraft,
+  WalletChoice,
 } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { plural } from "@/lib/i18n/plural";
+import { errorText } from "@/lib/auth/form-state";
 
-/** The day the artboard is set on — the slide-over dates itself 27 Aug 2026. */
-export const TODAY = "2026-08-27";
-
-/**
- * The ledger, and the only place a money figure is typed in this app.
- *
- * Every number the dashboard, the budgets screen and the insights screen print
- * is summed out of these rows — see `lib/data/ledger.ts`. The artboard hand-wrote
- * its aggregates beside its rows and the two disagreed: its fourteen rows total
- * Rp6.958.000 against a headline of Rp12.780.000. So the aggregates were
- * deleted and the month was written out instead. August 2026 is complete here
- * up to `TODAY`, and the totals it adds up to are the artboard's own.
- *
- * `day` and `walletIcon` are not stored: both are functions of a field that is,
- * and a hand-typed weekday is exactly the kind of thing that drifts. The
- * artboard's rows had every weekday one day out — 27 August 2026 is a Thursday,
- * not the Wednesday it printed.
- *
- * Two rows are in USD, on the Wise account that is kept in it. They are here
- * because a `Wise USD` wallet that only ever received rupiah was a currency
- * model nothing exercised: the overview added dollars to rupiah and printed the
- * answer with an "Rp" in front. Nothing downstream moves because of them —
- * `lib/data/ledger.ts` reduces the base currency alone, so the month's totals
- * are still the fifty-four rupiah rows and still the artboard's own.
- */
-type LedgerEntry = {
-  readonly id: string;
-  readonly date: string;
-  readonly name: string;
-  readonly note: string;
-  readonly category: CategoryKey;
-  readonly wallet: WalletName;
-  /** Negative is money out. */
-  readonly amount: number;
-  /**
-   * Omitted on a rupiah row, which is almost all of them. It is written out
-   * only where the row really is in something else, so the fifty-four rows the
-   * month was balanced on are untouched by the field existing.
-   */
-  readonly currency?: CurrencyCode;
-};
-
-const ENTRIES: readonly LedgerEntry[] = [
-  // week 4 · 22-28 August — the artboard's own fourteen rows, plus two
-  { id: "tx-01", date: "2026-08-27", name: "Kopi Tuku", note: "Tebet · morning", category: "food", wallet: "GoPay", amount: -62000 },
-  { id: "tx-02", date: "2026-08-27", name: "Gojek ride", note: "Kuningan to Tebet", category: "transport", wallet: "GoPay", amount: -38000 },
-  { id: "tx-03", date: "2026-08-27", name: "Figma Professional", note: "Annual seat, monthly billing", category: "subs", wallet: "BCA Card", amount: -180000 },
-  { id: "tx-04", date: "2026-08-26", name: "Invoice #2026-114 — Kalium Labs", note: "Retainer, August sprint", category: "income", wallet: "BCA Payroll", amount: 6800000 },
-  { id: "tx-05", date: "2026-08-26", name: "Superindo groceries", note: "Weekly shop", category: "food", wallet: "BCA Card", amount: -427000 },
-  { id: "tx-06", date: "2026-08-26", name: "Biznet Home", note: "Internet, 100 Mbps", category: "utilities", wallet: "BCA Payroll", amount: -425000 },
-  { id: "tx-07", date: "2026-08-25", name: "Apotek K-24", note: "Prescription refill", category: "health", wallet: "Cash", amount: -164000 },
-  { id: "tx-08", date: "2026-08-25", name: "Warung Tegal", note: "Lunch with Sari", category: "food", wallet: "Cash", amount: -54000 },
-  { id: "tx-09", date: "2026-08-25", name: "MRT top-up", note: "Kartu Jelajah", category: "transport", wallet: "GoPay", amount: -150000 },
-  { id: "tx-10", date: "2026-08-24", name: "August rent", note: "Kost Tebet Barat", category: "housing", wallet: "BCA Payroll", amount: -4500000 },
-  { id: "tx-11", date: "2026-08-24", name: "Invoice #2026-113 — Nusatek", note: "Design system audit", category: "income", wallet: "Wise USD", amount: 4650000 },
-  { id: "tx-12", date: "2026-08-24", name: "GitHub Copilot", note: "Individual plan", category: "subs", wallet: "BCA Card", amount: -160000 },
-  { id: "tx-13", date: "2026-08-23", name: "Uniqlo", note: "Two shirts", category: "other", wallet: "BCA Card", amount: -598000 },
-  { id: "tx-14", date: "2026-08-23", name: "PLN token", note: "Electricity, 200k", category: "utilities", wallet: "GoPay", amount: -200000 },
-  { id: "tx-15", date: "2026-08-22", name: "Gojek ride", note: "Tebet to Blok M", category: "transport", wallet: "GoPay", amount: -40000 },
-  { id: "tx-16", date: "2026-08-22", name: "Tebet Eco Park class", note: "Drop-in session", category: "health", wallet: "GoPay", amount: -100000 },
-
-  // week 3 · 15-21 August
-  { id: "tx-17", date: "2026-08-21", name: "Kembang Goela", note: "Client dinner, Nusatek", category: "food", wallet: "BCA Card", amount: -478000 },
-  { id: "tx-18", date: "2026-08-21", name: "Ace Hardware", note: "Lampu dan kabel ekstensi", category: "other", wallet: "BCA Card", amount: -180000 },
-  { id: "tx-19", date: "2026-08-21", name: "Parkir dan tol", note: "SCBD, pitch day", category: "transport", wallet: "Cash", amount: -75000 },
-  { id: "tx-20", date: "2026-08-20", name: "Kantin Tebet", note: "Lunch with Sari", category: "food", wallet: "Cash", amount: -56000 },
-  { id: "tx-21", date: "2026-08-20", name: "BPJS Kesehatan", note: "Class I, August", category: "health", wallet: "BCA Payroll", amount: -150000 },
-  { id: "tx-22", date: "2026-08-19", name: "Grab ride", note: "Menteng to Tebet", category: "transport", wallet: "GoPay", amount: -47000 },
-  { id: "tx-55", date: "2026-08-19", name: "Invoice #2026-115 — Halcyon Studio", note: "Retainer, billed in USD", category: "income", wallet: "Wise USD", amount: 1180, currency: "USD" },
-  { id: "tx-23", date: "2026-08-18", name: "Kopi Tuku", note: "Tebet · morning", category: "food", wallet: "GoPay", amount: -62000 },
-  { id: "tx-24", date: "2026-08-18", name: "Telkomsel Halo", note: "Postpaid, 25 GB", category: "utilities", wallet: "BCA Card", amount: -127000 },
-  { id: "tx-25", date: "2026-08-17", name: "Invoice #2026-112 — Pijar Retail", note: "Landing page revamp", category: "income", wallet: "BCA Payroll", amount: 4200000 },
-  { id: "tx-26", date: "2026-08-17", name: "Gojek ride", note: "Tebet to Soekarno-Hatta", category: "transport", wallet: "GoPay", amount: -185000 },
-  { id: "tx-27", date: "2026-08-16", name: "Superindo groceries", note: "Weekly shop", category: "food", wallet: "BCA Card", amount: -398000 },
-  { id: "tx-28", date: "2026-08-16", name: "Laundry Kiloan Tebet", note: "8 kg, monthly", category: "other", wallet: "Cash", amount: -84000 },
-  { id: "tx-29", date: "2026-08-15", name: "MRT top-up", note: "Kartu Jelajah", category: "transport", wallet: "GoPay", amount: -150000 },
-  { id: "tx-30", date: "2026-08-15", name: "Canva Pro", note: "Individual plan", category: "subs", wallet: "BCA Card", amount: -138000 },
-
-  // week 2 · 8-14 August
-  { id: "tx-31", date: "2026-08-14", name: "AHASS Tebet", note: "Motor service, 12.000 km", category: "transport", wallet: "Cash", amount: -310000 },
-  { id: "tx-32", date: "2026-08-13", name: "GoFood — Sate Khas Senayan", note: "Dinner in", category: "food", wallet: "GoPay", amount: -134000 },
-  { id: "tx-33", date: "2026-08-12", name: "Notion Plus", note: "One workspace seat", category: "subs", wallet: "BCA Card", amount: -160000 },
-  { id: "tx-34", date: "2026-08-12", name: "Gojek ride", note: "Tebet to Kuningan", category: "transport", wallet: "GoPay", amount: -38000 },
-  { id: "tx-56", date: "2026-08-12", name: "Vercel Pro", note: "One seat, charged in USD", category: "subs", wallet: "Wise USD", amount: -20, currency: "USD" },
-  { id: "tx-35", date: "2026-08-11", name: "Kopi Tuku", note: "Tebet · morning", category: "food", wallet: "GoPay", amount: -62000 },
-  { id: "tx-36", date: "2026-08-11", name: "Apotek K-24", note: "Vitamin D3 dan omega", category: "health", wallet: "Cash", amount: -141000 },
-  { id: "tx-37", date: "2026-08-10", name: "Pertamina Pertamax", note: "Motor, full tank", category: "transport", wallet: "Cash", amount: -100000 },
-  { id: "tx-38", date: "2026-08-10", name: "iCloud+ 200GB", note: "Storage plan", category: "subs", wallet: "BCA Card", amount: -45000 },
-  { id: "tx-39", date: "2026-08-09", name: "Superindo groceries", note: "Weekly shop", category: "food", wallet: "BCA Card", amount: -412000 },
-  { id: "tx-40", date: "2026-08-09", name: "Kado ulang tahun Sari", note: "Tokopedia", category: "other", wallet: "BCA Card", amount: -320000 },
-  { id: "tx-41", date: "2026-08-08", name: "Klinik Pratama Tebet", note: "GP consult", category: "health", wallet: "Cash", amount: -185000 },
-  { id: "tx-42", date: "2026-08-08", name: "Grab ride", note: "Kuningan to Tebet", category: "transport", wallet: "GoPay", amount: -55000 },
-
-  // week 1 · 1-7 August
-  { id: "tx-43", date: "2026-08-07", name: "PDAM Aetra", note: "Water, August", category: "utilities", wallet: "BCA Payroll", amount: -128000 },
-  { id: "tx-44", date: "2026-08-06", name: "Invoice #2026-111 — Kalium Labs", note: "Retainer, July sprint", category: "income", wallet: "BCA Payroll", amount: 5800000 },
-  { id: "tx-45", date: "2026-08-06", name: "Warung Tegal", note: "Lunch", category: "food", wallet: "Cash", amount: -48000 },
-  { id: "tx-46", date: "2026-08-05", name: "Adobe Creative Cloud", note: "Photography plan", category: "subs", wallet: "BCA Card", amount: -290000 },
-  { id: "tx-47", date: "2026-08-05", name: "Gojek ride", note: "Tebet to SCBD", category: "transport", wallet: "GoPay", amount: -42000 },
-  { id: "tx-48", date: "2026-08-04", name: "Kopi Tuku", note: "Tebet · morning", category: "food", wallet: "GoPay", amount: -62000 },
-  { id: "tx-49", date: "2026-08-04", name: "Gramedia", note: "Two books", category: "other", wallet: "Cash", amount: -178000 },
-  { id: "tx-50", date: "2026-08-03", name: "MRT top-up", note: "Kartu Jelajah", category: "transport", wallet: "GoPay", amount: -150000 },
-  { id: "tx-51", date: "2026-08-03", name: "PLN token", note: "Electricity, 100k", category: "utilities", wallet: "GoPay", amount: -100000 },
-  { id: "tx-52", date: "2026-08-02", name: "Superindo groceries", note: "Weekly shop", category: "food", wallet: "BCA Card", amount: -385000 },
-  { id: "tx-53", date: "2026-08-02", name: "Netflix Standard", note: "Two screens", category: "subs", wallet: "BCA Card", amount: -120000 },
-  { id: "tx-54", date: "2026-08-01", name: "Spotify Premium Family", note: "Six seats", category: "subs", wallet: "BCA Card", amount: -87000 },
-];
-
-/** Which tile a wallet wears in a ledger row. One per wallet, not one per row. */
-const WALLET_ICON: Readonly<Record<WalletName, IconKey>> = {
+/** The artboard's wallet tiles, by name; anything else gets the generic wallet. */
+const WALLET_ICON_BY_NAME: Readonly<Record<string, IconKey>> = {
   "BCA Payroll": "bank",
   "BCA Card": "card",
   GoPay: "phone",
@@ -158,18 +59,14 @@ const WALLET_ICON: Readonly<Record<WalletName, IconKey>> = {
   "Wise USD": "globe",
 };
 
-/** The ledger as every screen reads it: newest first, headings resolved. */
-export const TRANSACTIONS: readonly Transaction[] = ENTRIES.map((entry) => ({
-  ...entry,
-  day: formatDayHeading(entry.date),
-  walletIcon: WALLET_ICON[entry.wallet],
-  currency: entry.currency ?? BASE_CURRENCY,
-}));
+/** The preset a link from the dashboard lands on; its panels all count the month. */
+export const THIS_MONTH = "This month";
 
 export const RANGE_FILTER_OPTIONS = [
-  "This month",
+  THIS_MONTH,
   "Last 90 days",
   "Year to date",
+  "All time",
 ] as const;
 
 export type RangeFilter = (typeof RANGE_FILTER_OPTIONS)[number];
@@ -193,14 +90,6 @@ export type TypeFilter = "" | "income" | "expense";
 export const TYPE_FILTER_VALUES: readonly TypeFilter[] = ["", "income", "expense"];
 
 export const TRANSACTION_PAGE_SIZES = [10, 25, 50] as const;
-
-export const WALLET_NAMES: readonly WalletName[] = [
-  "BCA Payroll",
-  "BCA Card",
-  "GoPay",
-  "Cash",
-  "Wise USD",
-];
 
 /* ── the filter dropdowns, read live from the API ──────────────────────── */
 
@@ -241,6 +130,7 @@ You narrow by what you have, and pick from what you could have, so the shared
 half is dropped on the way through.
 */
 export async function getTransactionFilterOptions(): Promise<TransactionFilterOptions> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const [categories, wallets] = await Promise.all([
     listCategories(accessToken),
@@ -252,28 +142,34 @@ export async function getTransactionFilterOptions(): Promise<TransactionFilterOp
     : [];
 
   return {
-    categories: [ALL_CATEGORIES, ...owned.map(toFilterOption)],
-    wallets: [ALL_WALLETS, ...(wallets.ok ? wallets.data.map(toFilterOption) : [])],
+    categories: [{ ...ALL_CATEGORIES, label: t(ALL_CATEGORIES.label) }, ...owned.map(toFilterOption)],
+    wallets: [{ ...ALL_WALLETS, label: t(ALL_WALLETS.label) }, ...(wallets.ok ? wallets.data.map(toFilterOption) : [])],
   };
 }
 
 /* ── the add-transaction sheet's selects ───────────────────────────────── */
 
-export type ComposerOption = { readonly id: string; readonly name: string };
-
-/**
- * A category states its direction too.
- *
- * The backend refuses an income filed under an expense category, so a select
- * offering the whole list would let the sheet build a combination that cannot
- * be saved and only say so afterwards. It offers the matching half instead.
- */
-export type ComposerCategory = ComposerOption & { readonly kind: CategoryKind };
-
 export type TransactionComposer = {
-  readonly categories: readonly ComposerCategory[];
-  readonly wallets: readonly ComposerOption[];
+  readonly categories: readonly CategoryChoice[];
+  readonly wallets: readonly WalletChoice[];
+  /** What this account logs again and again, for the blank sheet's shortcuts. */
+  readonly frequent: readonly FrequentEntry[];
 };
+
+/** A template, not a copy: blank id, day and time, so it is recorded as of now. */
+export function logAgainDraft(draft: TransactionDraft): TransactionDraft {
+  return { ...draft, id: "", date: "", time: "", occurredAt: "" };
+}
+
+function toFrequent(record: TransactionItemRecord): FrequentEntry {
+  return {
+    id: record.id,
+    name: record.name,
+    amount: formatSignedMoney(record.amount, record.currency),
+    meta: `${record.categoryName} · ${record.walletName}`,
+    draft: logAgainDraft(toDraft(record)),
+  };
+}
 
 /**
  * The categories and wallets the add-transaction sheet posts by id.
@@ -283,17 +179,23 @@ export type TransactionComposer = {
  * would have nothing in it. What comes back is the account's own categories plus
  * the shared master rows it has not taken up — and the backend turns whichever
  * id is posted back into a category the account owns.
+ *
+ * A category states its direction too: the backend refuses an income filed under
+ * an expense category, so the sheet offers the matching half. A wallet states its
+ * currency, because an entry is always written in its wallet's.
  */
 export async function getTransactionComposer(): Promise<TransactionComposer> {
   const accessToken = await requireAccessToken();
-  const [categories, wallets] = await Promise.all([
+  const [categories, wallets, frequent] = await Promise.all([
     fetchCategoryOptions(accessToken),
     fetchWalletOptions(accessToken),
+    listFrequentTransactions(accessToken),
   ]);
 
   return {
     categories: categories.ok ? categories.data : [],
-    wallets: wallets.ok ? wallets.data.map((w) => ({ id: w.id, name: w.name })) : [],
+    wallets: wallets.ok ? wallets.data : [],
+    frequent: frequent.ok ? frequent.data.map(toFrequent) : [],
   };
 }
 
@@ -310,8 +212,31 @@ export type TransactionFilters = {
   readonly size: number;
 };
 
-/** The workspace keeps Jakarta time, so a range is bounded in Jakarta's zone. */
-const JAKARTA_OFFSET = "+07:00";
+/**
+ * The bar's params, each held to what it may be. The category and wallet lists
+ * are read live, so a stale id narrows nothing rather than failing the read.
+ */
+export function readLedgerFilters(
+  params: RawSearchParams,
+  options: TransactionFilterOptions,
+): Omit<TransactionFilters, "page" | "size"> {
+  return {
+    query: readText(params, "q"),
+    category: readOption(
+      params,
+      "category",
+      options.categories.map((option) => option.value),
+    ),
+    wallet: readOption(
+      params,
+      "wallet",
+      options.wallets.map((option) => option.value),
+    ),
+    type: readOption(params, "type", TYPE_FILTER_VALUES),
+    range: readOption(params, "range", RANGE_FILTER_OPTIONS),
+  };
+}
+
 const YEAR_START_SUFFIX = "-01-01";
 /** "Last 90 days" is today and the 89 days before it, inclusive. */
 const LAST_90_LOOKBACK = 89;
@@ -323,12 +248,12 @@ function rangeBounds(range: RangeFilter): {
 } {
   const today = todayInJakarta();
   const parsed = parseIsoDate(today);
-  if (!parsed) {
+  if (!parsed || range === "All time") {
     return { from: "", to: "" };
   }
 
   let fromDay: string;
-  if (range === "This month") {
+  if (range === THIS_MONTH) {
     fromDay = toIsoDate(startOfMonth(parsed));
   } else if (range === "Year to date") {
     fromDay = `${today.slice(0, 4)}${YEAR_START_SUFFIX}`;
@@ -339,6 +264,21 @@ function rangeBounds(range: RangeFilter): {
   return {
     from: `${fromDay}T00:00:00${JAKARTA_OFFSET}`,
     to: `${today}T23:59:59${JAKARTA_OFFSET}`,
+  };
+}
+
+/** The bar's filters as the API reads them — one answer for the list and the file. */
+export function ledgerQuery(
+  filters: Omit<TransactionFilters, "page" | "size">,
+): TransactionFilterQuery {
+  const bounds = rangeBounds(filters.range);
+  return {
+    search: filters.query,
+    category: filters.category,
+    wallet: filters.wallet,
+    type: filters.type,
+    occurredFrom: bounds.from,
+    occurredTo: bounds.to,
   };
 }
 
@@ -367,15 +307,33 @@ function categoryIconFor(name: string, type: CategoryKind): IconKey {
   );
 }
 
-/** The fixture's wallet tiles, by name; anything else gets the generic wallet. */
-const WALLET_ICON_BY_NAME: Readonly<Record<string, IconKey>> = WALLET_ICON;
 const FALLBACK_WALLET_ICON: IconKey = "wallet";
 
 function walletIconFor(name: string): IconKey {
   return WALLET_ICON_BY_NAME[name] ?? FALLBACK_WALLET_ICON;
 }
 
+function toDraft(record: TransactionItemRecord): TransactionDraft {
+  return {
+    id: record.id,
+    categoryId: record.categoryId,
+    walletId: record.walletId,
+    type: record.type,
+    // The direction is a control of its own, so the field holds a magnitude.
+    amount: formatFigure(Math.abs(record.amount), record.currency),
+    currency: record.currency,
+    name: record.name,
+    note: record.note,
+    date: isoDayOf(record.occurredAt),
+    time: clockTimeOf(record.occurredAt),
+    occurredAt: record.occurredAt,
+  };
+}
+
 function toItem(record: TransactionItemRecord): LedgerItem {
+  // The pencil opens a filled-in sheet without reading the row a second time:
+  // the list already stated every field the form edits.
+  const draft = toDraft(record);
   return {
     id: record.id,
     name: record.name,
@@ -386,26 +344,16 @@ function toItem(record: TransactionItemRecord): LedgerItem {
     walletIcon: walletIconFor(record.walletName),
     amount: record.amount,
     currency: record.currency,
-    // The pencil opens a filled-in sheet without reading the row a second time:
-    // the list already stated every field the form edits.
-    draft: {
-      id: record.id,
-      categoryId: record.categoryId,
-      walletId: record.walletId,
-      type: record.type,
-      // The direction is a control of its own, so the field holds a magnitude.
-      amount: formatFigure(Math.abs(record.amount), record.currency),
-      currency: record.currency,
-      name: record.name,
-      note: record.note,
-      date: isoDayOf(record.occurredAt),
-      time: clockTimeOf(record.occurredAt),
-    },
+    draft,
+    again: logAgainDraft(draft),
   };
 }
 
 /** A day's net per currency, folded from its own rows, base currency first. */
-function netOf(items: readonly TransactionItemRecord[]): readonly MoneySum[] {
+function netOf(
+  items: readonly TransactionItemRecord[],
+  base: CurrencyCode,
+): readonly MoneySum[] {
   const byCurrency = new Map<CurrencyCode, number>();
   for (const item of items) {
     byCurrency.set(item.currency, (byCurrency.get(item.currency) ?? 0) + item.amount);
@@ -416,15 +364,15 @@ function netOf(items: readonly TransactionItemRecord[]): readonly MoneySum[] {
     amount,
   }));
   return [
-    ...sums.filter((sum) => sum.currency === BASE_CURRENCY),
-    ...sums.filter((sum) => sum.currency !== BASE_CURRENCY),
+    ...sums.filter((sum) => sum.currency === base),
+    ...sums.filter((sum) => sum.currency !== base),
   ];
 }
 
-function toDay(group: TransactionGroupRecord): LedgerDay {
+function toDay(t: Translate, group: TransactionGroupRecord, base: CurrencyCode): LedgerDay {
   return {
-    day: formatDayHeading(isoDayOf(group.occurredAt)),
-    net: netOf(group.items),
+    day: formatDayHeading(t, isoDayOf(group.occurredAt)),
+    net: netOf(group.items, base),
     items: group.items.map(toItem),
   };
 }
@@ -434,25 +382,28 @@ function toDay(group: TransactionGroupRecord): LedgerDay {
 const UNCONVERTED = "unconverted";
 
 /** Only the currencies the headline cannot state reach the summary's list. */
-function unsignedNote(sums: readonly MoneySum[]): string | undefined {
+function unsignedNote(t: Translate, sums: readonly MoneySum[]): string | undefined {
   return sums.length === 0
     ? undefined
-    : `Plus ${formatSums(sums)}, ${UNCONVERTED}`;
+    : t("Plus {sums}, {unconverted}", {
+        sums: formatSums(sums),
+        unconverted: t(UNCONVERTED),
+      });
 }
 
-function signedNote(sums: readonly MoneySum[]): string | undefined {
+function signedNote(t: Translate, sums: readonly MoneySum[]): string | undefined {
   return sums.length === 0
     ? undefined
-    : `${formatSignedSums(sums)}, ${UNCONVERTED}`;
+    : `${formatSignedSums(sums)}, ${t(UNCONVERTED)}`;
 }
 
-function shownNote(summary: TransactionSummaryRecord): string | undefined {
+function shownNote(t: Translate, summary: TransactionSummaryRecord): string | undefined {
   return summary.otherEntries === 0
     ? undefined
-    : `${summary.otherEntries} not in ${summary.baseCurrency}`;
+    : t("{otherEntries} not in {baseCurrency}", { otherEntries: summary.otherEntries, baseCurrency: summary.baseCurrency });
 }
 
-function buildStats(
+function buildStats(t: Translate, 
   summary: TransactionSummaryRecord,
   total: number,
 ): readonly MiniStat[] {
@@ -473,40 +424,40 @@ function buildStats(
   return [
     {
       id: "shown",
-      label: "Shown",
-      value: `${total} entries`,
+      label: t("Shown"),
+      value: plural(t, total, "entry", "entries"),
       tone: "text",
-      note: shownNote(summary),
+      note: shownNote(t, summary),
     },
     {
       id: "in",
-      label: "Money in",
+      label: t("Money in"),
       value: formatMoney(summary.moneyIn, base),
       tone: "income",
-      note: unsignedNote(moneyIn),
+      note: unsignedNote(t, moneyIn),
     },
     {
       id: "out",
-      label: "Money out",
+      label: t("Money out"),
       value: formatMoney(summary.moneyOut, base),
       tone: "expense",
-      note: unsignedNote(moneyOut),
+      note: unsignedNote(t, moneyOut),
     },
     {
       id: "net",
-      label: "Net",
+      label: t("Net"),
       value: formatSignedMoney(summary.net, base),
       tone: summary.net >= 0 ? "income" : "expense",
-      note: signedNote(net),
+      note: signedNote(t, net),
     },
   ];
 }
 
 /** The zeroed strip a screen shows when the API could not answer at all. */
-function emptyStats(): readonly MiniStat[] {
-  return buildStats(
+function emptyStats(t: Translate): readonly MiniStat[] {
+  return buildStats(t, 
     {
-      baseCurrency: BASE_CURRENCY,
+      baseCurrency: DEFAULT_CURRENCY,
       moneyIn: 0,
       moneyOut: 0,
       net: 0,
@@ -520,6 +471,8 @@ function emptyStats(): readonly MiniStat[] {
 /* ── the screen ────────────────────────────────────────────────────────── */
 
 export type LedgerScreen = {
+  /** "41 entries · this month" — the list's own count, never a fixture's. */
+  readonly subtitle: string;
   readonly groups: readonly LedgerDay[];
   readonly stats: readonly MiniStat[];
   readonly page: Paged<LedgerItem>;
@@ -536,35 +489,34 @@ export type LedgerScreen = {
 export async function getTransactions(
   filters: TransactionFilters,
 ): Promise<LedgerScreen> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
-  const bounds = rangeBounds(filters.range);
   const result = await listTransactions(accessToken, {
-    search: filters.query,
-    category: filters.category,
-    wallet: filters.wallet,
-    type: filters.type,
-    occurredFrom: bounds.from,
-    occurredTo: bounds.to,
+    ...ledgerQuery(filters),
     page: filters.page,
     perPage: filters.size,
   });
 
   if (!result.ok) {
     return {
+      subtitle: t("The ledger could not be read"),
       groups: [],
-      stats: emptyStats(),
+      stats: emptyStats(t),
       page: pagedFromTotal<LedgerItem>([], filters.page, filters.size, 0),
       isEmpty: true,
-      error: result.error.message,
+      error: errorText(t, result.error),
     };
   }
 
   const total = result.meta?.totalItems ?? 0;
   const items = result.data.groups.flatMap((group) => group.items.map(toItem));
 
+  const base = result.data.summary.baseCurrency;
+
   return {
-    groups: result.data.groups.map(toDay),
-    stats: buildStats(result.data.summary, total),
+    subtitle: `${plural(t, total, "entry", "entries")} · ${t(filters.range).toLowerCase()}`,
+    groups: result.data.groups.map((group) => toDay(t, group, base)),
+    stats: buildStats(t, result.data.summary, total),
     page: pagedFromTotal(items, filters.page, filters.size, total),
     isEmpty: total === 0,
     error: "",
@@ -582,8 +534,8 @@ export type RecentTransactions = {
 };
 
 /** "Wednesday, 27 August" without the weekday — the row already has the month. */
-function dayLabelOf(occurredAt: string): string {
-  const [, label = ""] = formatDayHeading(isoDayOf(occurredAt)).split(", ");
+function dayLabelOf(t: Translate, occurredAt: string): string {
+  const [, label = ""] = formatDayHeading(t, isoDayOf(occurredAt)).split(", ");
   return label;
 }
 
@@ -596,6 +548,7 @@ function dayLabelOf(occurredAt: string): string {
  * the setup checklist can tick its last step from it.
  */
 export async function getRecentTransactions(): Promise<RecentTransactions> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const result = await listTransactions(accessToken, {
     search: "",
@@ -609,13 +562,13 @@ export async function getRecentTransactions(): Promise<RecentTransactions> {
   });
 
   if (!result.ok) {
-    return { items: [], error: result.error.message };
+    return { items: [], error: errorText(t, result.error) };
   }
 
   const items = result.data.groups.flatMap((group) =>
     group.items.map((item) => ({
       ...toItem(item),
-      dayLabel: dayLabelOf(group.occurredAt),
+      dayLabel: dayLabelOf(t, group.occurredAt),
     })),
   );
   return { items: items.slice(0, RECENT_COUNT), error: "" };

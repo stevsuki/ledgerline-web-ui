@@ -1,26 +1,16 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 
 import {
+  AddBudgetCard,
   BudgetEditButton,
   BudgetEditorProvider,
-  NewBudgetForm,
 } from "@/components/budgets/budget-editor";
 import { AppScreen } from "@/components/shell/app-screen";
 import { Icon } from "@/components/ui/icon";
-import { ScreenStack, SplitGrid } from "@/components/ui/layout";
-import {
-  InsetBlock,
-  Panel,
-  PanelNotice,
-  SectionPanel,
-} from "@/components/ui/panel";
-import {
-  IconTile,
-  ProgressTrack,
-  StackedBar,
-  Tag,
-} from "@/components/ui/primitives";
+import { CardGrid, ScreenStack } from "@/components/ui/layout";
+import { InsetBlock, Panel, PanelNotice } from "@/components/ui/panel";
+import { IconTile, ProgressTrack, Tag } from "@/components/ui/primitives";
+import { RollingFigure } from "@/components/ui/rolling-figure";
+import { ShareStrip } from "@/components/ui/share-strip";
 import {
   getBudgetsScreen,
   type Allocation,
@@ -28,29 +18,32 @@ import {
   type BudgetRow,
 } from "@/lib/data/budgets";
 import { PAGE_META } from "@/lib/nav";
-import { BG_TONE, TEXT_TONE, cx, paintClass, paintStyle } from "@/lib/tone";
+import { BG_TONE, TEXT_TONE, cx } from "@/lib/tone";
+import { titled } from "@/lib/i18n/metadata";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: PAGE_META.budgets.title };
-
-/** The list a budget's category comes from — its own screen, one click away. */
-const CATEGORIES_PATH = "/categories";
+export const generateMetadata = titled(PAGE_META.budgets.title);
 
 export default async function BudgetsPage() {
+  const t = await getT();
   const screen = await getBudgetsScreen();
 
   return (
-    <AppScreen title={PAGE_META.budgets.title} subtitle={screen.subtitle}>
-      <BudgetEditorProvider>
+    <AppScreen title={t(PAGE_META.budgets.title)} subtitle={screen.subtitle}>
+      <BudgetEditorProvider
+        newDraft={screen.draft}
+        categories={screen.categories}
+      >
         <ScreenStack>
           {screen.error ? <PanelNotice>{screen.error}</PanelNotice> : null}
 
           {/* Two sections in one panel shell. */}
-          <div className="border-divider bg-divider grid gap-px overflow-hidden rounded-[var(--radius-panel)] border shadow-md [grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1.6fr))]">
+          <div className="animate-pop border-divider bg-divider grid gap-px overflow-hidden rounded-[var(--radius-panel)] border shadow-md [grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1.6fr))]">
             <section className="bg-surface panel-pad min-w-0">
-              <h2 className="panel-kicker">Allocated this cycle</h2>
+              <h2 className="panel-kicker">{t("Allocated this cycle")}</h2>
               <p className="mt-2.5 flex flex-wrap items-baseline gap-x-3">
                 <span className="text-[26px] font-semibold tracking-[-0.03em] sm:text-[30px]">
-                  {screen.allocation.total}
+                  <RollingFigure value={screen.allocation.total} />
                 </span>
                 <span className="text-muted text-note">
                   {screen.allocation.categoryCount}
@@ -63,15 +56,9 @@ export default async function BudgetsPage() {
                   </span>
                 ) : null}
               </p>
-              <StackedBar
-                className="mt-4"
-                segments={screen.shares.map((share) => ({
-                  id: share.id,
-                  width: share.width,
-                  fillClass: paintClass(share.step),
-                  fillStyle: paintStyle(share.step),
-                }))}
-              />
+              {screen.shares.length > 0 ? (
+                <ShareStrip className="mt-4" items={screen.shares} />
+              ) : null}
 
               <SpentBlock allocation={screen.allocation} />
 
@@ -84,50 +71,17 @@ export default async function BudgetsPage() {
             </section>
 
             <section className="bg-surface panel-pad">
-              <h2 className="panel-kicker">Needs attention</h2>
+              <h2 className="panel-kicker">{t("Needs attention")}</h2>
               <AttentionList items={screen.attention} />
             </section>
           </div>
 
-          <SplitGrid ratio={1.5}>
-            <div className="flex flex-col gap-3.5">
-              {screen.rows.map((budget) => (
-                <BudgetCard key={budget.id} budget={budget} />
-              ))}
-            </div>
-
-            {/* Sticky only once the split is really two columns. */}
-            <SectionPanel
-              className="lg:sticky lg:top-[calc(var(--header-h)+24px)]"
-              title="New budget"
-              description="Measured against this cycle, and every one after it."
-              // A budget is a limit on a category, so the list it draws from
-              // has to be one click away — including when the reason there is
-              // nothing to add is that every category already has one.
-              action={
-                <Link href={CATEGORIES_PATH} className="btn btn-ghost text-note">
-                  Categories
-                </Link>
-              }
-            >
-              {screen.draft ? (
-                /* Keyed so a create resets the panel onto the next free category. */
-                <NewBudgetForm
-                  key={screen.draft.categoryId}
-                  draft={screen.draft}
-                  categories={screen.categories}
-                />
-              ) : (
-                <p className="text-muted text-note">
-                  {screen.emptyNote}{" "}
-                  <Link href={CATEGORIES_PATH} className="text-text underline">
-                    Add a category
-                  </Link>{" "}
-                  to budget against, or edit one of the budgets you have.
-                </p>
-              )}
-            </SectionPanel>
-          </SplitGrid>
+          <CardGrid minWidth={340}>
+            {screen.rows.map((budget) => (
+              <BudgetCard key={budget.id} budget={budget} />
+            ))}
+            <AddBudgetCard emptyNote={screen.emptyNote} />
+          </CardGrid>
         </ScreenStack>
       </BudgetEditorProvider>
     </AppScreen>
@@ -138,16 +92,15 @@ export default async function BudgetsPage() {
  * Nothing over its threshold is a result, not a blank panel — and it is the
  * answer this panel exists to give, so it says it rather than showing nothing.
  */
-function AttentionList({
+async function AttentionList({
   items,
 }: {
   readonly items: readonly AttentionItem[];
 }) {
+  const t = await getT();
   if (items.length === 0) {
     return (
-      <p className="text-muted text-note mt-3 leading-snug">
-        Every budget is inside its own alert threshold.
-      </p>
+      <p className="text-muted text-note mt-3 leading-snug">{t("Every budget is inside its own alert threshold.")}</p>
     );
   }
 
@@ -189,18 +142,19 @@ function AttentionList({
  * The figure itself stays `text-text`. Tinting spend green when it is on plan
  * would collide with `--income`, which in this app means money coming in.
  */
-function SpentBlock({ allocation }: { readonly allocation: Allocation }) {
+async function SpentBlock({ allocation }: { readonly allocation: Allocation }) {
+  const t = await getT();
   return (
     <InsetBlock className="mt-4 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <h3 className="panel-kicker">Spent so far</h3>
+        <h3 className="panel-kicker">{t("Spent so far")}</h3>
         <Tag variant={allocation.isOver ? "accent" : "neutral"}>
           {allocation.percentLabel}
         </Tag>
       </div>
 
       <p className="mt-1.5 text-[22px] font-semibold tracking-[-0.03em] tabular-nums sm:text-[24.5px]">
-        {allocation.spent}
+        <RollingFigure value={allocation.spent} />
       </p>
 
       <p className="text-meta mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -218,10 +172,14 @@ function SpentBlock({ allocation }: { readonly allocation: Allocation }) {
   );
 }
 
-function BudgetCard({ budget }: { readonly budget: BudgetRow }) {
+async function BudgetCard({ budget }: { readonly budget: BudgetRow }) {
+  const t = await getT();
   return (
     <Panel
-      className={cx("panel-pad-x py-[19px]", budget.isOver && "border-accent")}
+      className={cx(
+        "panel-live panel-pad-x py-[19px]",
+        budget.isOver && "border-accent",
+      )}
     >
       <div className="flex items-center gap-3">
         <IconTile name={budget.icon} tone={budget.tone} dense />
@@ -246,7 +204,7 @@ function BudgetCard({ budget }: { readonly budget: BudgetRow }) {
           <span className={cx("font-semibold", TEXT_TONE[budget.tone])}>
             {budget.spent}
           </span>
-          <span className="text-muted"> of {budget.limit}</span>
+          <span className="text-muted">{" "}{t("of {limit}", { limit: budget.limit })}</span>
         </span>
         <span className="text-muted">{budget.remaining}</span>
       </p>

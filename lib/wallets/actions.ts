@@ -26,6 +26,8 @@ import {
   parseWalletKind,
 } from "@/lib/wallet-fields";
 import type { CurrencyCode, WalletKind } from "@/types/ledger";
+import { getT } from "@/lib/i18n/server";
+import type { Translate } from "@/lib/i18n/translate";
 
 /** Every mutation the wallets screen performs. */
 
@@ -89,7 +91,7 @@ type CardFigures = {
 };
 
 /** Only a card has these two, so on any other kind they are not even read. */
-function readCardFigures(
+function readCardFigures(t: Translate, 
   formData: FormData,
   kind: WalletKind,
   currency: CurrencyCode,
@@ -102,12 +104,12 @@ function readCardFigures(
   const limitText = text(formData, WALLET_FIELD.creditLimit);
   const creditLimit = limitText === "" ? null : parseFigure(limitText, currency);
   if (creditLimit === null && limitText !== "") {
-    fieldErrors[WALLET_FIELD.creditLimit] = LIMIT_ERROR;
+    fieldErrors[WALLET_FIELD.creditLimit] = t(LIMIT_ERROR);
   }
 
   const dueDay = readDueDay(text(formData, WALLET_FIELD.dueDay));
   if (dueDay === "invalid") {
-    fieldErrors[WALLET_FIELD.dueDay] = DUE_DAY_ERROR;
+    fieldErrors[WALLET_FIELD.dueDay] = t(DUE_DAY_ERROR);
   }
 
   return {
@@ -126,15 +128,15 @@ type ReadResult =
  * better are checked here: a figure that is not a number never reaches it,
  * because "balance: NaN" comes back as an unhelpful bind error.
  */
-function readInput(formData: FormData): ReadResult {
+function readInput(t: Translate, formData: FormData): ReadResult {
   const kind = parseWalletKind(text(formData, WALLET_FIELD.kind));
   const currency = parseCurrency(text(formData, WALLET_FIELD.currency));
   const balance = parseFigure(text(formData, WALLET_FIELD.balance), currency);
-  const card = readCardFigures(formData, kind, currency);
+  const card = readCardFigures(t, formData, kind, currency);
 
   const fieldErrors = { ...card.fieldErrors };
   if (balance === null) {
-    fieldErrors[WALLET_FIELD.balance] = BALANCE_ERROR;
+    fieldErrors[WALLET_FIELD.balance] = t(BALANCE_ERROR);
   }
 
   if (balance === null || Object.keys(fieldErrors).length > 0) {
@@ -169,12 +171,13 @@ export async function saveWalletAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, WALLET_FIELD.id);
   const values = submittedValues(formData);
 
-  const read = readInput(formData);
+  const read = readInput(t, formData);
   if (!read.ok) {
-    return localFailureState(CHECK_FIELDS, read.fieldErrors, values);
+    return localFailureState(t(CHECK_FIELDS), read.fieldErrors, values);
   }
 
   const accessToken = await requireAccessToken();
@@ -183,11 +186,15 @@ export async function saveWalletAction(
     : await createWallet(accessToken, read.input);
 
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   revalidatePath(WALLETS_PATH);
-  return noticeState(`${result.data.name} ${id ? "updated" : "added"}.`);
+  return noticeState(
+    id
+      ? t("{name} updated.", { name: result.data.name })
+      : t("{name} added.", { name: result.data.name }),
+  );
 }
 
 /**
@@ -196,6 +203,7 @@ export async function saveWalletAction(
  * no-script path for it to protect. "" means it went through.
  */
 export async function deleteWalletAction(walletId: string): Promise<string> {
+  const t = await getT();
   if (!walletId) {
     return "";
   }
@@ -203,7 +211,7 @@ export async function deleteWalletAction(walletId: string): Promise<string> {
   const accessToken = await requireAccessToken();
   const result = await deleteWallet(accessToken, walletId);
   if (!result.ok) {
-    return failureState(result.error).error;
+    return failureState(t, result.error).error;
   }
 
   revalidatePath(WALLETS_PATH);

@@ -1,4 +1,5 @@
 import type { AuditStatus } from "@/types/access";
+import type { Translate } from "@/lib/i18n/translate";
 
 /** What to call an audit action. */
 
@@ -33,15 +34,18 @@ function humanise(action: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function describeAction(action: string, status: AuditStatus): string {
+export function describeAction(t: Translate, action: string, status: AuditStatus): string {
   if (!action) {
-    return "Unknown action";
+    return t("Unknown action");
   }
 
   if (status === "failed") {
-    return FAILED_ACTION_LABELS[action] ?? `${humanise(action)} failed`;
+    const label = FAILED_ACTION_LABELS[action];
+    return label
+      ? t(label)
+      : t("{action} failed", { action: t(humanise(action)) });
   }
-  return ACTION_LABELS[action] ?? humanise(action);
+  return t(ACTION_LABELS[action] ?? humanise(action));
 }
 
 /** The module's display name. */

@@ -119,6 +119,8 @@ Reuse the primitive in `components/ui/` — do not re-derive the numbers inline.
 | IconChoice | the same tile as a radio · accent when checked | `<IconChoiceField>` |
 | Control | height 38 · radius 12 · `bg-panel` — `.btn`, `.input`, `.seg` share it | `.btn` / `.input` / `.seg` |
 | Checkbox | 22×22 · radius 6 · 1.5px border | `<PermissionCheckbox>` |
+| Switch | 34×20 track · radius 99 · 14px knob · accent glass when on | `<ToggleRow>` / `.switch` |
+| Select | a Control with its own chevron (two gradient half-squares, muted ink) | `select.input` |
 | Tag | pill (radius 99) · padding 4/11 | `.tag` |
 | Track | radius 99, fill radius 99 | `<ProgressTrack>` |
 | Overlay | slide-over / dropdown · radius 20 · `shadow-lg` | `<SlideOver>` / popover |
@@ -134,9 +136,42 @@ more. Reach for one of these before writing the markup again:
 | "Nothing matched" / "the API failed" line in a table | users, roles, audit, transactions | `<PanelNotice>` / `<EmptyState>` |
 | Label · `spent / limit` · track | dashboard, shared | `<MeterRow>` |
 | Swatch · name, and the row of them | dashboard, insights, shared | `<LegendItem>` / `<LegendList>` |
-| One track divided into shares | budgets, shared | `<StackedBar>` |
+| One track divided into shares | shared | `<StackedBar>` |
+| The same, with a key that lights its part on hover | dashboard, budgets, wallets | `<ShareStrip>` |
+| A headline figure whose digits roll | dashboard, budgets, goals, wallets | `<RollingFigure>` |
+| How far along one target is | goals | `<ProgressRing>` |
+| The card and band that read out a chart's column | dashboard, insights | `<ChartTooltip>` / `<ColumnBand>` |
 | Two-up form fields that stack when halved | wallets, goals, settings | `<FieldGrid>` |
 | Clear-every-filter link | transactions, audit | `<FilterReset>` |
+
+Three rules that keep those consistent, all enforced in the primitives:
+
+- **An on/off setting is a `.switch`, never the round `.dot`.** The dot is a radio — it
+  says "one of these" — and unchecked it was a 10% ring nobody could find.
+- **A row's remove button is `btn btn-icon btn-remove`**: muted at rest, expense-tinted
+  only under the pointer. Where a row may not be removed (a built-in role), the same
+  square is drawn disabled with the reason as its title, so the action column stays one
+  column.
+- **A select never sets its own right padding** (`px-*`): the chevron lives there. Use
+  `pl-*` to change the left inset.
+- **A button that acts on one row or card is `btn btn-icon btn-row`** — a 30px muted
+  square with an icon and an `aria-label` (pencil to edit), never a text "Edit" button.
+  Add `btn-remove` for a delete.
+- **Adding is a sheet, never an inline form.** Every editable list opens the same
+  `<SlideOver>` for new and existing records. A card grid (wallets, budgets, goals) ends
+  with a dashed `.add-tile`; a table (categories, recurring) carries a primary **New**
+  button in its `<PanelHeader>`. When nothing can be added yet, the tile or button links
+  to the screen that unblocks it instead.
+- **A date is `<DateField>`, a figure with a currency is `<MoneyField>`.** Never a bare
+  `type="date"` input (the OS picker ignores the theme) or a hand-rolled prefix box
+  (it had no hover and no focus ring).
+
+`<PanelHeader>` and `<SectionPanel>` centre their action on a lone title and top-align it
+under a title + meta line. `<SplitGrid align="stretch">` is for two peers that should
+share a bottom edge (the dashboard's paired widgets, the two on insights); the default
+`start` is for a form beside a list. Peers also share a header — both `<PanelHeader>` with
+a title and a meta line — and, where they have one, a `.panel-foot`, so every rule runs
+straight across the pair.
 
 Typography inside panels, from the artboard: panel title 16.5px/600/`-.015em`; kicker
 10.5px uppercase `.12em` muted 600; stat value 24.5px/600/`-.03em`; row primary 13.5px;
@@ -193,8 +228,10 @@ and both must stay fixed:
 2. **Content is centred, not left-pinned.** The artboard caps each screen
    (1200 / 1240 / 1340) but never centres it, so every pixel of leftover space piles up
    on the right — at 1920 that is 434px on the right against 0 on the left. The cap now
-   lives in `--screen-max`, set once by `<AppScreen maxWidth>`, and both the header bar
-   and `<ScreenStack>` centre within it.
+   lives in `--screen-max`, and both the header bar and `<ScreenStack>` centre within it.
+   It is **one width for every screen**, `SCREEN_MAX` (1280) in `<AppScreen>`: three
+   caps made the header's search, bell and Add button jump sideways on every change of
+   screen. Do not reintroduce a per-screen width.
 
 `main` no longer scrolls; the column around it does. That keeps the sticky header and the
 content in one box so a scrollbar cannot shift one edge and not the other.
@@ -216,8 +253,7 @@ fill that in, and every new screen must hold them:
 - **A fixed-column table folds; it does not scroll sideways.** Transactions and recurring
   drop to `icon · name · amount` under `md` and fold the other columns into the meta line
   under the name. Recurring folds on its panel's width (`@container` + `@2xl:`), not the
-  viewport's: the list shares a row with its form, so at a 1000px viewport the panel is
-  already too narrow for five columns. Reserve `<TableScroll>` for the access tables,
+  viewport's, so the same rule holds wherever the panel is placed. Reserve `<TableScroll>` for the access tables,
   where every column is a distinct fact and there is nowhere to fold it to.
 - **Every `minmax()` floor is `min(100%, Npx)`.** A bare `minmax(316px, 1fr)` cannot go
   under 316px, so on a 320px phone it pushes the whole page sideways. `<CardGrid>`,
@@ -239,7 +275,7 @@ the screens have to say so rather than imply a connection that is not there.
 So on `/wallets`: the integrations panel is gone (with the `Integration` type and
 `getIntegrations` behind it), and the sync line is now `Updated {formatSince(...)}` —
 how stale a figure is has to be stated when nothing refreshes it for you. Its slot in
-the `SplitGrid` holds **Balance summary** instead: money held, a `StackedBar` of each
+the `SplitGrid` holds **Balance summary** instead: money held, a `ShareStrip` of each
 wallet's share, and — below it — card debt and any non-base currency as their own lines.
 That split is not decoration. With no exchange rate to hand, one figure covering an IDR
 account, a USD account and a credit card would be a guess, so `BASE_CURRENCY` states the
@@ -313,7 +349,7 @@ Two more things fell out of that, and both must stay:
 2. **Balance summary leads the screen** as a full-width panel above the grid,
    rather than sharing a `SplitGrid` row with the panel that was deleted. Inside
    it, `MoneyHeld` (stat + the card-debt and non-base-currency lines) and
-   `HeldSplit` (the `StackedBar` + legend) are the two halves of a `SplitGrid`
+   the `ShareStrip` (bar + key) are the two halves of a `SplitGrid`
    that collapses to one column on a phone. Read top-down the legend now names
    the very cards printed under it.
 
@@ -469,6 +505,10 @@ Keep it this short. Adding one is a decision, not a detail.
 | `ProfileMenu` | the avatar's popover — Settings and Sign out — on the same `usePopover` hook as the bell |
 | `FilterForm` | debounced typing, instant selects, focus-preserving replace |
 | `TrendChart` | hover tooltip over the periods, whichever of its five forms is drawn |
+| `ChartKindSwitch` / `useChartKind` | changes a chart's form at once and saves it behind the change |
+| `ComparisonChart` | the insights columns' tooltip, and the legend that lifts one category |
+| `ShareStrip` | pointing at a part or its name dims the rest |
+| `PointerGlow` | one listener that tells the `.panel-live` under the pointer where it is |
 | `CategoryChart` | hover links a slice or tile to its key row and reads it out |
 | `AppChromeProvider` | the shell's shared state — whether the transaction sheet is open, the entry it is editing, and the toast with its timed dismissal |
 | `SlideOver` | the overlay every sheet sits in — focus trap, Escape, scrim |
@@ -476,14 +516,17 @@ Keep it this short. Adding one is a decision, not a detail.
 | `ActionButton` / `OpenTransactionButton` / `EditTransactionButton` | a click that reaches `useAppChrome()` — a toast on a preview screen, the sheet blank, the sheet on a row |
 | `WalletEditorProvider` | the add/edit slide-over over `saveWalletAction`, plus the kind select that reveals a card’s fields |
 | `CategoryEditorProvider` | the add/edit sheet over `saveCategoryAction`, plus the type select the icon follows |
-| `BudgetEditorProvider` / `NewBudgetForm` | the shared budget form over `saveBudgetAction`, and the sheet every row's pencil opens |
-| `RecurringEditorProvider` / `NewRecurringForm` | the shared recurring form over `saveRecurringAction`, the edit sheet, and the sheet that confirms a payment |
+| `BudgetEditorProvider` / `AddBudgetCard` | the shared budget form over `saveBudgetAction` — the New sheet the grid's last tile opens, and the sheet every row's pencil opens |
+| `RecurringEditorProvider` / `AddRecurringButton` | the shared recurring form over `saveRecurringAction` — the New sheet, the edit sheet, and the sheet that confirms a payment |
+| `GoalEditorProvider` / `AddGoalCard` / `GoalCardActions` | the shared goal form over `saveGoalAction` — the New sheet, the edit sheet with its contribution history, and the sheet that adds or withdraws funds |
+| `components/shared/shared-editor.tsx` | the shared budget's sheets, each opened by its own button — start another budget, settings (rename, delete or leave), invite, add or edit a category, record an entry — plus removing members and entries and answering an invitation, each over one action in `lib/shared/actions.ts`. Only the very first budget is an inline form, on a screen with nothing else on it |
 | `IconChoiceField` | the catalogue search — a lazy fetch of the index, the query, and the pick it adds to the radios |
 | `ThresholdField` | the Notify-me-at segments, the Custom field they reveal, and the line pricing the choice |
 | `UserEditorProvider` | same, plus `useActionState` over `saveUserAction` |
 | `RoleForm` | the live permission grid, posting to `saveRoleAction` |
 | `RemoveUserButton` / `RemoveRoleButton` | confirm before the delete form posts |
 | `DateRangeField` / `Calendar` | the audit bar's range control — the grid that takes over from the native date inputs |
+| `DateField` | a form's one-day field on the same `Calendar` (`single`), posting `YYYY-MM-DD` through a hidden input |
 | `AuditExportPopover` | pick the period, fetch `/audit/export`, hand the browser the file |
 | `SignInForm` / `RegisterForm` | `useActionState` — pending state, inline errors |
 | `ResetRequestForm` / `NewPasswordForm` | same |
@@ -498,8 +541,8 @@ JSON blob, so the server reads the permission rows straight off the `FormData`.
 
 Every live domain keeps its mutations the same way, one `"use server"` file each:
 `lib/wallets/actions.ts`, `lib/categories/actions.ts`, `lib/budgets/actions.ts`,
-`lib/transactions/actions.ts`, `lib/recurring/actions.ts`, and
-`lib/dashboard/actions.ts` for the layout cookie. A new domain adds a file of its own
+`lib/transactions/actions.ts`, `lib/recurring/actions.ts`, `lib/goals/actions.ts`,
+`lib/shared/actions.ts`, and `lib/dashboard/actions.ts` for the layout cookie. A new domain adds a file of its own
 rather than a function to one of these.
 
 ### URL contract
@@ -512,6 +555,7 @@ State that survives a reload lives in the URL, never in React state:
 /users          ?q= &role= &status= &sort= &page= &size=
 /roles          ?q= &sort= &page= &size=
 /audit          ?q= &actor= &module= &status= &severity= &from= &to= &page= &size=
+/shared         ?budget= &month=   (an id, falling back to the first budget; an earlier YYYY-MM, falling back to this month)
 
 /sign-in        ?next= &status=
 /reset-password ?step=request|reset
@@ -580,11 +624,10 @@ preferences endpoint on the backend; the day there is, only the two ends of
 `lib/data/<domain>.ts` exports `async` query functions (`getTransactions(filters)`,
 `getUsers(filters)`, …) that pages `await`. That async boundary is what made the next
 step cheap: **users, roles, the audit log, the sidebar menus, wallets, categories,
-budgets, transactions, recurring and the dashboard are live** —
-they call `ledgerline-backend` through `lib/api/`, and no component changed when they
-stopped being fixtures. **Goals, insights, shared, reminders and settings**
-are still typed fixtures behind the same signature, with no table and no route behind
-them yet — and each of those screens says so (`isPreview`, below).
+budgets, transactions, recurring, goals, reminders, insights, shared budgets and the
+dashboard are live** — they call `ledgerline-backend` through `lib/api/`, and no
+component changed when they stopped being fixtures. **Settings** is still a typed
+fixture behind the same signature.
 
 Wallets is the one screen served by two calls that must agree: `GET /wallets` for the
 cards and `GET /wallets/overview` for the headline. `getWalletsScreen()` awaits both
@@ -705,9 +748,11 @@ Gaps the screens work around today, each marked where it bites:
   prints `transactionsSubtitle()` from `lib/data/ledger.ts`, so the live list sits
   under "56 entries this month across 5 wallets" whatever the account holds. The
   `total_items` the list already returns is what it should count.
-- **The notification bell is still the fixture's.** `<AppHeader>` hands
-  `NOTIFICATIONS` from `lib/data/reminders.ts` to the bell on every screen, live or
-  not. It goes when reminders has an endpoint.
+- **The bell costs a request on every screen.** `<AppScreen>` awaits
+  `getNotifications(menus)` beside the theme cookie and hands the list down through
+  `<AppHeader>`, so each page render also reads `GET /reminders` — three reads on the
+  backend (schedule, budgets, goals). A role that may not read `reminders` skips the
+  call and gets an empty bell rather than a 403.
 - The sheet's impact line costs a request on every screen. `app/(app)/layout.tsx`
   awaits `getBudgets()` for `budgetWidths`, and the sheet matches a budget to the
   picked category by *name*. An id on both sides, read when the sheet opens, is the
@@ -835,12 +880,13 @@ artboard hand-wrote its rows *and* its totals and the two never agreed: fourteen
 transactions adding up to Rp6.958.000 against a headline of Rp12.780.000. So the
 totals were deleted and the month was written out. What reads it now is short:
 
-- `/insights` — `getInsights`, `getCategoryComparison` and `getCategoryRanking`, the
-  first half of `lib/data/analytics.ts`. The second half of that file is the live
-  dashboard, and all it takes from the ledger is `shareOf`.
-- `lib/data/recurring.ts`, which is now only the schedule the cash-flow insight
-  quotes. The live screen reads `lib/data/recurring-list.ts`.
+- `lib/data/analytics.ts`, the live dashboard, takes `shareOf` from it and nothing
+  else.
 - `transactionsSubtitle()` — a leak onto a live screen, listed with the gaps above.
+
+The rest of `ledger.ts` — `spendByCategory`, `monthlySpendByCategory`, `risingStreak`
+and the other readers the fixture insights used — has no caller now that `/insights`
+is live. It goes with the file the day the transactions subtitle stops reading it.
 
 Inside the fixture the old rule still holds: nothing downstream of `ledger.ts` types a
 figure of its own. Three things in it are input rather than derived — the
@@ -851,9 +897,9 @@ Weekdays are derived from a row's ISO date by `formatDayHeading`, on both paths 
 every one the artboard printed was a day out.
 
 **A screen still on the fixture says so.** `PREVIEW_CODES` in `lib/access/menus.ts`
-names them — goals, insights, shared, reminders — which marks the rail
-item, and each of those pages passes `<AppScreen isPreview>` for the banner (`/mobile`
-does too). A new account must not read someone else's goals and bills as its own. A
+names them — none, now that shared is live — which marks the rail
+item, and each of those pages passes `<AppScreen isPreview>` for the banner.
+A new account must not read someone else's goals and bills as its own. A
 code leaves that list, and the page drops the prop, the day its screen is served from
 the API.
 
@@ -885,6 +931,125 @@ page — `paginate()` slices it on the server, as it did the fixture.
 Left out on purpose: the artboard's "Remind me 3 days before" toggle. Nothing sends a
 reminder yet, and a stored flag with no consequence is what `rollover` used to be.
 
+### A goal is a target; what it holds is summed from its contributions
+
+`goals` (migration 000041) holds a name, an `icon`, a `target_amount`, an optional
+`target_date`, and the wallet the money is kept in. As with recurring, the currency is
+not posted: it is the wallet's, taken when the goal is saved, and a goal that already
+holds money refuses a wallet in another currency (`GOAL_CURRENCY_LOCKED`).
+`goal_contributions` beside it holds signed rows — positive puts money aside, negative
+takes it back out — and **saved is their sum, never stored**. The routes are
+`GET|POST /goals`, `GET|PATCH|DELETE /goals/{id}`, `GET /goals/overview`, and
+`GET|POST /goals/{id}/contributions` + `DELETE /goals/{id}/contributions/{cid}`.
+
+**Putting money aside is an earmark, not a transaction.** Moving savings toward a goal
+is not spending, so no expense is recorded and no wallet balance moves; the sheet says
+so in one line. A withdrawal that would take the goal below zero is refused with
+`GOAL_INSUFFICIENT_SAVED`, whose message names what the goal holds. A mistake is
+corrected by removing the row from the edit sheet's history, not by editing it.
+
+**Every figure on a card is the backend's**, measured against the `?date=` this client
+sends: `percent` (floored, so a goal one rupiah short never reads 100%),
+`monthly_pace`, `required_monthly`, `projected_month`, `months_behind` and `status`
+(`achieved | on_track | behind | overdue | in_progress | no_pace`). The pace is
+averaged over at most three **complete** months, and never the month the goal was made
+in — so an opening balance typed on day one is not mistaken for a rate of saving, and a
+new goal says "Pace after a full month" rather than projecting from nothing.
+`Goal.Progress` in `internal/domain/goal.go` is the one place that is decided.
+
+**The savings streak is read from the ledger, not from goals.** `GET /goals/overview`
+answers twelve months of income and expense, each `kept` (at least 30% of income
+stayed), `missed`, `no_income` or `in_progress`. The month today falls in joins the run
+once it qualifies and never breaks it, because the first week of a month has not had
+its income yet. The threshold is the backend's `SavingsStreakPercent` and arrives in
+the payload, so the sentence quoting it cannot drift from the rule.
+
+Left out on purpose: the artboard's "Auto-transfer on payday" toggle. Nothing moves
+money on its own here, and a stored flag with no consequence is what `rollover` used to
+be.
+
+### A shared budget is a ledger of its own
+
+`shared_budgets` (migration 000044) is a budget several accounts keep together. Beside
+it: `shared_budget_members` (one row per person, `owner` | `member`, `active` |
+`invited`), `shared_budget_categories` (a name and a `monthly_limit`) and
+`shared_budget_entries` (a positive `amount` whose `kind` is `contribution` — money put
+into the pot — or `expense`, always under a category). The routes are
+`GET|POST /shared-budgets`, `GET|PATCH|DELETE /shared-budgets/{id}`,
+`POST /shared-budgets/{id}/leave`, `POST /shared-budgets/{id}/members` +
+`DELETE …/members/{memberId}`, `POST …/categories` + `PATCH|DELETE …/categories/{cid}`,
+`GET|POST …/entries` + `DELETE …/entries/{eid}`, and `GET /shared-budgets/invites` +
+`POST /shared-budgets/invites/{id}/accept|decline`, all behind the `shared` menu.
+
+**Nothing crosses into anyone's own books.** An entry is not a transaction and moves
+no wallet, for the reason a goal contribution does not: a household's spending must
+not appear in another account's ledger, and a member's private transactions must not
+be readable by the household. The form says so in one line.
+
+**A budget you are not on does not exist.** Every read goes through the caller's own
+active membership, so an outsider — or an invitee who has not accepted — gets
+`SHARED_BUDGET_NOT_FOUND`, never `FORBIDDEN`. Inside it, the owner alone renames,
+deletes, invites, removes and edits categories (`SHARED_OWNER_ONLY`); every member
+records entries, and an entry is taken back by its author or the owner
+(`SHARED_ENTRY_NOT_YOURS`). The owner cannot leave; they delete the budget instead.
+
+**An invitation is addressed to an email, not an account.** It is a member row with no
+user yet, so somebody can be invited before they register; it shows on their `/shared`
+the next time they sign in, matched on their account's email, case ignored. No email
+is sent — the mailer only knows the reset OTP — and the invite form says so.
+
+**Every figure is the backend's, per calendar month.** `GET /shared-budgets/{id}?date=`
+answers the month's `spent`, `contributed`, `balance` (the one minus the other), the
+`limit` — the sum of the categories' limits, never stored — and `used_percent`, plus
+each category's and each active member's share. What someone no longer on the budget
+recorded is `former_spent` / `former_contributed`, so the member split still adds up to
+the total; the ribbon draws it as a muted share. A category with expenses this month
+cannot be removed (`SHARED_CATEGORY_IN_USE`), because its meter would vanish while its
+spending stayed in the total. This side computes one thing: how wide each member's
+share of the ribbon is, from the very figures its legend prints.
+
+**An earlier month is read and corrected, not set up.** `?month=YYYY-MM` opens one, sent
+on as that month's `date`; a future or malformed one is this month. An entry may be dated
+back, so saving one opens the month it landed in, and it can be taken back there. Limits
+are not kept per month: an earlier month is measured against today's, and says so, and
+adding entries or editing categories stays on the current one. A category removed since
+is still listed for a month it was spent under, so the meters add up to the total.
+
+### A reminder is what the records already say
+
+`GET /reminders` stores nothing and sends nothing. It reads three lists as they stand —
+active recurring items due within 30 days (overdue ones included), the budgets the
+budget overview already flags, and goals that are `achieved`, `behind` or `overdue` —
+and `lib/data/reminders.ts` phrases them. Because the budget alerts are the overview's
+own `NeedAttention` list, the bell cannot raise an alarm the budgets screen does not
+also show. The route has a menu of its own (`reminders`), so a role may see reminders
+without the right to edit the schedule or the budgets.
+
+`getNotifications` orders the bell: overdue bills, budgets over their limit, bills due
+within a week, budgets at their threshold, then goals — five at most. It says "N to
+look at", not "N new": nothing tracks what has been read.
+
+Left out on purpose: the artboard's **Delivery** panel (push, email digest, WhatsApp).
+Nothing sends a reminder, and three toggles that change nothing would say otherwise;
+the screen states that in one line instead.
+
+### Insights compare finished months
+
+`GET /insights` answers figures only: six months of base-currency spending by category
+(`MonthlyCategorySpend`, one SQL pass), the same twelve-month savings streak, and the
+schedule's next 14 days. Every sentence is written in `lib/data/insights.ts`.
+
+**A month still in progress is never a side of a comparison.** The four cards and the
+ranking read the *last complete* month against the one before it, because an unfinished
+month always looks cheaper — "Transport is down 80%" on the 3rd is an artefact, not an
+insight. The chart shows all six months and marks the current one `*`. A card is only
+drawn when its data supports it: no category rose, no rising card; no income in the
+month, no savings card; nothing scheduled, no cash-flow card.
+
+The artboard's "Export analysis (CSV)" is real now: `/insights/export` is a route
+handler that writes one row per month and category from the same endpoint, gated on
+the `insights` menu like the audit export.
+
 ### A budget is a limit somebody chose, and nothing else
 
 Its `monthly_limit`, `alert_threshold_percent`, `is_fixed` and `rollover` are input;
@@ -915,8 +1080,8 @@ for the reason `getWalletsScreen()` does: the header states the sum of the very
 cards printed under it, and read a moment apart the two could disagree in front of
 somebody who can add six figures themselves. A failure on either empties the whole
 screen; only `GET /categories/options?type=expense` degrades on its own, because it
-feeds nothing but the "New budget" panel, which then says why it is offering
-nothing.
+feeds nothing but the "New budget" sheet, and the grid's last tile then says why it
+is offering nothing.
 
 **Every percentage is the backend's whole number, used as it arrives.** `toneFor`
 here and `budgetAttention` in the service compare the same two integers —
@@ -1039,17 +1204,18 @@ is the only content of a control needs an accessible name on the control.
 (app)/   layout = nav rail + AppHeader
          /dashboard
          /transactions  /budgets  /wallets  /categories  /recurring
-         /goals  /insights  /shared  /reminders                  preview — fixture data
+         /goals  /insights  /reminders  /insights/export         export is a route handler
+         /shared                                                 ?budget= picks one of several, ?month= an earlier month
          /users  /roles  /roles/new  /roles/[roleId]
          /audit  /audit/export                                   export is a route handler
-         /settings  /mobile
+         /settings
 /        redirects to HOME_PATH (/dashboard)
 ```
 
 The artboard's `auth` screen shows sign-in, register and reset side by side — that is a
 canvas showcase, not a screen. It ships as three real routes; the card markup inside each
-is copied exactly. `/mobile` stays a single preview page of the three phone frames, as
-designed.
+is copied exactly. The artboard's `mobile` screen (PWA phone frames) is not shipped:
+Ledgerline is web-only.
 
 Page title and subtitle come from `PAGE_META` in `lib/nav.ts`. A subtitle there is a
 description, never a figure: the artboard's numbers used to be copied into that map,
@@ -1105,7 +1271,19 @@ transform leaves the laid-out width behind, so the shares would grow in place an
 empty rail would stripe through between them. A hand-rolled `.track` + `.track-fill`
 pair is therefore always a bug: it loses the animation and duplicates the primitive.
 Use `<ProgressTrack>` and override the height with a `h-*` utility, which wins over the
-components layer, as `/mobile` does for its 6px rails.
+components layer.
+
+**Entrance animations fill `backwards`, never `both`.** A held final `transform` keeps the
+panel a stacking context for good, and every menu opened inside it is then painted under
+the panels that follow.
+
+**A line is a monotone spline** (`lib/curve.ts`): it never passes above or below the two
+periods it joins, so the curve cannot draw money that was not there.
+
+Figures roll, the theme opens as a circle from its button, and a sheet plays itself out
+after React has removed it (`lib/motion.ts`). Cards that lift and glow wear `.panel-live`;
+a menu hung from a button that may wrap spans its panel on a phone (`sm:relative` on the
+trigger, `relative` on the panel) instead of the button.
 
 The whole set is disabled under `@media (prefers-reduced-motion: reduce)` — that block is
 copied from the artboard and must not be dropped.

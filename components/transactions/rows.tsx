@@ -1,4 +1,7 @@
-import { EditTransactionButton } from "@/components/ui/action-button";
+import {
+  EditTransactionButton,
+  LogAgainButton,
+} from "@/components/ui/action-button";
 import { Icon } from "@/components/ui/icon";
 import { IconTile, Tag } from "@/components/ui/primitives";
 import { formatSignedMoney } from "@/lib/format";
@@ -73,7 +76,13 @@ export function LedgerRow({ item }: { readonly item: LedgerItem }) {
       <span className={cx(AMOUNT_CLASS, tone.amount, "text-right")}>
         {formatSignedMoney(item.amount, item.currency)}
       </span>
-      <EditTransactionButton draft={item.draft} name={item.name} />
+      <span className="flex gap-1.5">
+        {/* A phone has no room for both; the sheet's own shortcuts stand in. */}
+        <span className="hidden sm:inline-flex">
+          <LogAgainButton draft={item.again} name={item.name} />
+        </span>
+        <EditTransactionButton draft={item.draft} name={item.name} />
+      </span>
     </li>
   );
 }

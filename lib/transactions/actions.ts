@@ -15,19 +15,17 @@ import {
   type AuthFormState,
 } from "@/lib/auth/form-state";
 import { requireAccessToken } from "@/lib/auth/session";
+import { stampOf } from "@/lib/dates";
 import { parseFigure } from "@/lib/format";
 import { parseCurrency } from "@/lib/wallet-fields";
 import type { CategoryKind } from "@/types/ledger";
+import { getT } from "@/lib/i18n/server";
 
 /** Every mutation the add/edit transaction sheet performs. */
 
-const TRANSACTIONS_PATH = "/transactions";
-/** The dashboard reads the same entries, so both screens go stale together. */
-const DASHBOARD_PATH = "/dashboard";
+/** Wallets, budgets, the dashboard and the sheet's own shortcuts all read these rows. */
+const ROOT_PATH = "/";
 const CHECK_FIELDS = "Check the highlighted fields and try again.";
-/** The workspace keeps Jakarta time, so a stamp is written in its zone. */
-const JAKARTA_OFFSET = "+07:00";
-const DEFAULT_TIME = "00:00";
 
 const AMOUNT_ERROR = "Enter the amount as a number above zero.";
 const DATE_ERROR = "Pick the date this happened.";
@@ -46,10 +44,6 @@ function signedAmount(magnitude: number, type: CategoryKind): number {
   return type === "income" ? magnitude : -magnitude;
 }
 
-function occurredAt(date: string, time: string): string {
-  return `${date}T${time || DEFAULT_TIME}:00${JAKARTA_OFFSET}`;
-}
-
 /**
  * One action behind the "New" button and every pencil.
  *
@@ -60,6 +54,7 @@ export async function saveTransactionAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, "id");
   const type = transactionType(text(formData, "type"));
   const name = text(formData, "name");
@@ -69,8 +64,8 @@ export async function saveTransactionAction(
   // belongs to the entry now on screen, or to the one opened before it.
   const values = { id, name, note };
 
-  // New entries are typed in rupiah; an existing one keeps what it arrived in,
-  // so editing the note of a dollar row cannot redenominate its amount.
+  // The currency of the wallet picked: the backend refuses any other, and the
+  // amount is read in it, because that is how the field was showing it.
   const currency = parseCurrency(text(formData, "currency"));
 
   // Only what the backend cannot phrase better is checked here: a figure that
@@ -78,13 +73,13 @@ export async function saveTransactionAction(
   const magnitude = parseFigure(text(formData, "amount"), currency);
   const fieldErrors: Record<string, string> = {};
   if (magnitude === null || magnitude === 0) {
-    fieldErrors.amount = AMOUNT_ERROR;
+    fieldErrors.amount = t(AMOUNT_ERROR);
   }
   if (date === "") {
-    fieldErrors.date = DATE_ERROR;
+    fieldErrors.date = t(DATE_ERROR);
   }
   if (magnitude === null || magnitude === 0 || date === "") {
-    return localFailureState(CHECK_FIELDS, fieldErrors, values);
+    return localFailureState(t(CHECK_FIELDS), fieldErrors, values);
   }
 
   const accessToken = await requireAccessToken();
@@ -103,19 +98,22 @@ export async function saveTransactionAction(
     type,
     amount: signedAmount(magnitude, type),
     currency,
-    occurredAt: occurredAt(date, text(formData, "time")),
+    occurredAt: stampOf(
+      date,
+      text(formData, "time"),
+      text(formData, "occurred_exact"),
+    ),
   };
 
   const result = id
     ? await updateTransaction(accessToken, id, input)
     : await createTransaction(accessToken, input);
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
-  revalidatePath(TRANSACTIONS_PATH);
-  revalidatePath(DASHBOARD_PATH);
-  return noticeState(id ? "Transaction updated" : "Transaction saved");
+  revalidatePath(ROOT_PATH, "layout");
+  return noticeState(id ? t("Transaction updated") : t("Transaction saved"));
 }
 
 /**
@@ -126,6 +124,7 @@ export async function saveTransactionAction(
 export async function deleteTransactionAction(
   transactionId: string,
 ): Promise<string> {
+  const t = await getT();
   if (!transactionId) {
     return "";
   }
@@ -133,10 +132,9 @@ export async function deleteTransactionAction(
   const accessToken = await requireAccessToken();
   const result = await deleteTransaction(accessToken, transactionId);
   if (!result.ok) {
-    return failureState(result.error).error;
+    return failureState(t, result.error).error;
   }
 
-  revalidatePath(TRANSACTIONS_PATH);
-  revalidatePath(DASHBOARD_PATH);
+  revalidatePath(ROOT_PATH, "layout");
   return "";
 }

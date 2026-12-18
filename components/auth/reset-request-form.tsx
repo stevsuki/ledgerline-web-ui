@@ -9,9 +9,11 @@ import { maskDigits } from "@/lib/format";
 import { resetRequestAction } from "@/lib/auth/actions";
 import { FIELD, OTP_LENGTH } from "@/lib/auth/fields";
 import { IDLE_AUTH_STATE } from "@/lib/auth/form-state";
+import { useT } from "@/lib/i18n/client";
 
 /** Leg one of the reset: claim the email, then prove the code sent to it. */
 export function ResetRequestForm() {
+  const t = useT();
   const [state, formAction, pending] = useActionState(
     resetRequestAction,
     IDLE_AUTH_STATE,
@@ -26,7 +28,7 @@ export function ResetRequestForm() {
         <TextField
           id="reset-email"
           name={FIELD.email}
-          label="Email"
+          label={t("Email")}
           type="email"
           placeholder="you@studio.id"
           autoComplete="email"
@@ -37,20 +39,18 @@ export function ResetRequestForm() {
         />
         <SubmitButton
           pending={pending}
-          pendingLabel="Sending…"
+          pendingLabel={t("Sending…")}
           className="btn btn-secondary field-offset flex-none"
           name={FIELD.intent}
           value="send"
           formNoValidate
-        >
-          Send OTP
-        </SubmitButton>
+        >{t("Send OTP")}</SubmitButton>
       </div>
 
       <TextField
         id="reset-code"
         name={FIELD.otp}
-        label="OTP code"
+        label={t("OTP code")}
         placeholder="000000"
         autoComplete="one-time-code"
         inputMode="numeric"
@@ -65,12 +65,10 @@ export function ResetRequestForm() {
 
       <SubmitButton
         pending={pending}
-        pendingLabel="Checking…"
+        pendingLabel={t("Checking…")}
         name={FIELD.intent}
         value="verify"
-      >
-        Continue
-      </SubmitButton>
+      >{t("Continue")}</SubmitButton>
     </form>
   );
 }

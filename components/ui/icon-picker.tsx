@@ -10,6 +10,8 @@ import {
   type CatalogueIconName,
   type IconKey,
 } from "@/lib/icon-choice";
+import type { Translate } from "@/lib/i18n/translate";
+import { useT } from "@/lib/i18n/client";
 
 /** How many matches are drawn at once; past it the line asks for more letters. */
 const RESULT_LIMIT = 60;
@@ -113,25 +115,25 @@ const PENDING_LINE: Readonly<Record<PendingStatus, string>> = {
   failed: "The icon library could not be loaded. Type again to retry.",
 };
 
-function statusLine(
+function statusLine(t: Translate, 
   state: CatalogueState,
   query: string,
   result: SearchResult,
 ): string {
   if (state.status !== "ready") {
-    return PENDING_LINE[state.status];
+    return t(PENDING_LINE[state.status]);
   }
   const asked = query.trim();
   if (asked === "") {
-    return PENDING_LINE.idle;
+    return t(PENDING_LINE.idle);
   }
   if (result.total === 0) {
-    return `No icon matches “${asked}”.`;
+    return t("No icon matches “{asked}”.", { asked });
   }
   if (result.total > result.shown.length) {
-    return `Showing ${result.shown.length} of ${result.total} — keep typing to narrow it down.`;
+    return t("Showing {count} of {total} — keep typing to narrow it down.", { count: result.shown.length, total: result.total });
   }
-  return "Pick one to add it to the row above.";
+  return t("Pick one to add it to the row above.");
 }
 
 /**
@@ -165,6 +167,7 @@ export function IconChoiceField({
   /** The line under the field, saying where the choice shows up. */
   readonly note?: string;
 }) {
+  const t = useT();
   const [picked, setPicked] = useState<IconKey | undefined>(defaultValue);
   const [query, setQuery] = useState("");
   const [catalogue, setCatalogue] = useState<CatalogueState>(IDLE);
@@ -223,14 +226,12 @@ export function IconChoiceField({
       </div>
 
       <div className="mt-2.5">
-        <label htmlFor={searchId} className="sr-only">
-          Search all icons
-        </label>
+        <label htmlFor={searchId} className="sr-only">{t("Search all icons")}</label>
         <input
           id={searchId}
           type="search"
           className="input"
-          placeholder="Search all icons"
+          placeholder={t("Search all icons")}
           autoComplete="off"
           value={query}
           aria-describedby={statusId}
@@ -254,7 +255,7 @@ export function IconChoiceField({
                 type="button"
                 className="icon-choice"
                 title={entry.label}
-                aria-label={`Use ${entry.label}`}
+                aria-label={t("Use {label}", { label: entry.label })}
                 onClick={() => choose(entry.name)}
               >
                 <Icon name={entry.name} size={16} />
@@ -269,7 +270,7 @@ export function IconChoiceField({
         aria-live="polite"
         className="text-meta text-muted mt-1.5"
       >
-        {statusLine(catalogue, deferredQuery, result)}
+        {statusLine(t, catalogue, deferredQuery, result)}
       </p>
       {note ? <p className="text-meta text-muted mt-1">{note}</p> : null}
     </fieldset>

@@ -16,6 +16,7 @@ import {
   type DateRange,
 } from "@/lib/dates";
 import { cx } from "@/lib/tone";
+import { useT } from "@/lib/i18n/client";
 
 /** The filter bar's range control: one button that prints the current range. */
 
@@ -46,6 +47,7 @@ export function DateRangeField({
   label,
   className,
 }: DateRangeFieldProps) {
+  const t = useT();
   const isEnhanced = useSyncExternalStore(NEVER_CHANGES, ON_CLIENT, ON_SERVER);
   const [isOpen, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange>({ from, to });
@@ -128,7 +130,7 @@ export function DateRangeField({
       >
         <Icon name="calendar" size={15} />
         <span className="text-text text-row truncate">
-          {formatRangeChip(draft, todayIso, FALLBACK_LABEL)}
+          {formatRangeChip(t, draft, todayIso, t(FALLBACK_LABEL))}
         </span>
         {/* No chevron in the sprite — the app turns the arrow, as pagination does. */}
         <Icon name="right" size={13} className="rotate-90" />
@@ -156,15 +158,13 @@ export function DateRangeField({
 
           <div className="border-divider mt-3.5 flex items-center justify-between border-t pt-3.5">
             <span className="text-meta text-muted">
-              {formatRangeLabel(draft, FALLBACK_LABEL)}
+              {formatRangeLabel(t, draft, t(FALLBACK_LABEL))}
             </span>
             <button
               type="button"
               className="btn btn-ghost text-note"
               onClick={() => handleRangeChange({ from: "", to: "" })}
-            >
-              Clear
-            </button>
+            >{t("Clear")}</button>
           </div>
         </div>
       ) : null}
@@ -186,11 +186,10 @@ function NativeRangeFallback({
   readonly max: string;
   readonly className?: string;
 }) {
+  const t = useT();
   return (
     <div className={cx("flex flex-none items-center gap-2", className)}>
-      <label htmlFor="range-from" className="sr-only">
-        From date
-      </label>
+      <label htmlFor="range-from" className="sr-only">{t("From date")}</label>
       <input
         id="range-from"
         type="date"
@@ -203,9 +202,7 @@ function NativeRangeFallback({
       <span aria-hidden="true" className="text-muted text-note">
         –
       </span>
-      <label htmlFor="range-to" className="sr-only">
-        To date
-      </label>
+      <label htmlFor="range-to" className="sr-only">{t("To date")}</label>
       <input
         id="range-to"
         type="date"

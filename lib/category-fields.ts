@@ -8,6 +8,7 @@ import type {
   RampStep,
   SelectChoice,
 } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
 
 /**
  * The category form's contract, kept outside `lib/data/` so the client half of
@@ -117,8 +118,8 @@ export const RAMP_STEPS: readonly RampStep[] = [
 ];
 
 /** What a swatch is called to a screen reader: its position, not its hue. */
-export function rampStepLabel(step: RampStep): string {
-  return `Colour ${step.slice(1)}`;
+export function rampStepLabel(t: Translate, step: RampStep): string {
+  return t("Colour {step}", { step: step.slice(1) });
 }
 
 /** What the colour well opens on before anybody has chosen a colour. */

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -18,7 +17,7 @@ import { OpenTransactionButton } from "@/components/ui/action-button";
 import { Icon } from "@/components/ui/icon";
 import { ScreenStack, SplitGrid } from "@/components/ui/layout";
 import { Panel, PanelHeader, PanelNotice } from "@/components/ui/panel";
-import { LegendItem, LegendList, MeterRow } from "@/components/ui/primitives";
+import { MeterRow } from "@/components/ui/primitives";
 import { StatGrid, SummaryStatCard } from "@/components/ui/stats";
 import {
   getDashboardScreen,
@@ -49,13 +48,20 @@ import {
 import { PAGE_META } from "@/lib/nav";
 import { BG_TONE, cx } from "@/lib/tone";
 import type { TrendMode } from "@/types/ledger";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
 
-export const metadata: Metadata = { title: PAGE_META.dashboard.title };
+export const generateMetadata = titled(PAGE_META.dashboard.title);
 
 const TREND_MODES = [
   "weekly",
   "monthly",
 ] as const satisfies readonly TrendMode[];
+
+const TREND_MODE_LABEL: Readonly<Record<TrendMode, string>> = {
+  weekly: "Weekly",
+  monthly: "Monthly",
+};
 
 /** The one flag this screen keeps in the URL besides the trend range. */
 const EDIT_FLAG = "1";
@@ -117,6 +123,7 @@ const WIDGET_BY_ID: Readonly<
 export default async function DashboardPage(
   props: Readonly<PageProps<"/dashboard">>,
 ) {
+  const t = await getT();
   const params = await props.searchParams;
   const mode: TrendMode =
     firstOf(params.trend) === "monthly" ? "monthly" : "weekly";
@@ -150,9 +157,8 @@ export default async function DashboardPage(
 
   return (
     <AppScreen
-      title={PAGE_META.dashboard.title}
+      title={t(PAGE_META.dashboard.title)}
       subtitle={screen.subtitle}
-      maxWidth={1340}
     >
       <ScreenStack gap={20}>
         {setup.show ? <SetupPanel checklist={setup} /> : null}
@@ -205,27 +211,32 @@ function WidgetRow({
     </WidgetSlot>
   ));
 
-  return row.widgets.length > 1 ? <SplitGrid>{slots}</SplitGrid> : slots;
+  return row.widgets.length > 1 ? (
+    <SplitGrid align="stretch">{slots}</SplitGrid>
+  ) : (
+    slots
+  );
 }
 
-function TrendWidget({ screen, mode, editing, trendChart }: WidgetData) {
+async function TrendWidget({ screen, mode, editing, trendChart }: WidgetData) {
+  const t = await getT();
   return (
     <Panel className="panel-pad">
       <div className="border-divider flex flex-wrap items-start justify-between gap-3 border-b pb-3.5">
         <div className="min-w-0 flex-1">
-          <h2 className="panel-title">Income vs expense</h2>
+          <h2 className="panel-title">{t("Income vs expense")}</h2>
           <p className="text-meta text-muted mt-0.5">{screen.trendLabel}</p>
         </div>
         {/* The range is a URL filter, so the bars come back from the server already scaled. */}
-        <div className="seg" role="group" aria-label="Trend range">
+        <div className="seg" role="group" aria-label={t("Trend range")}>
           {TREND_MODES.map((option) => (
             <Link
               key={option}
               href={dashboardHref(option, editing)}
               aria-current={option === mode ? "true" : undefined}
-              className="seg-opt capitalize"
+              className="seg-opt"
             >
-              {option}
+              {t(TREND_MODE_LABEL[option])}
             </Link>
           ))}
         </div>
@@ -236,17 +247,18 @@ function TrendWidget({ screen, mode, editing, trendChart }: WidgetData) {
   );
 }
 
-function CategoriesWidget({
+async function CategoriesWidget({
   screen,
   kind,
 }: {
   readonly screen: DashboardScreen;
   readonly kind: CategoryChartKind;
 }) {
+  const t = await getT();
   return (
     <Panel className="panel-pad">
       <div className="border-divider border-b pb-3.5">
-        <h2 className="panel-title">Spending by category</h2>
+        <h2 className="panel-title">{t("Spending by category")}</h2>
         <p className="text-meta text-muted mt-0.5">{screen.donutCaption}</p>
       </div>
       <CategoryPanelBody screen={screen} kind={kind} />
@@ -254,15 +266,14 @@ function CategoriesWidget({
   );
 }
 
-function RecentWidget({ recent }: { readonly recent: RecentTransactions }) {
+async function RecentWidget({ recent }: { readonly recent: RecentTransactions }) {
+  const t = await getT();
   return (
     <Panel>
       <PanelHeader
-        title="Recent transactions"
+        title={t("Recent transactions")}
         action={
-          <Link href="/transactions" className="btn btn-ghost text-note">
-            View all
-            <Icon name="right" size={14} />
+          <Link href="/transactions" className="btn btn-ghost text-note">{t("View all")}<Icon name="right" size={14} />
           </Link>
         }
       />
@@ -271,31 +282,25 @@ function RecentWidget({ recent }: { readonly recent: RecentTransactions }) {
   );
 }
 
-function BudgetsWidget({ budgets }: { readonly budgets: readonly BudgetRow[] }) {
+async function BudgetsWidget({ budgets }: { readonly budgets: readonly BudgetRow[] }) {
+  const t = await getT();
   return (
     <Panel>
       <PanelHeader
-        title="Budgets"
+        title={t("Budgets")}
         action={
-          <Link href="/budgets" className="btn btn-ghost text-note">
-            Manage
-          </Link>
+          <Link href="/budgets" className="btn btn-ghost text-note">{t("Manage")}</Link>
         }
       />
       {budgets.length === 0 ? (
         <PanelNotice
           action={
-            <Link href="/budgets" className="btn btn-secondary text-note">
-              Set a budget
-              <Icon name="right" size={14} />
+            <Link href="/budgets" className="btn btn-secondary text-note">{t("Set a budget")}<Icon name="right" size={14} />
             </Link>
           }
-        >
-          No budgets yet. Set one against a spending category to follow it
-          here.
-        </PanelNotice>
+        >{t("No budgets yet. Set one against a spending category to follow it here.")}</PanelNotice>
       ) : (
-        <div className="panel-pad-x flex flex-col gap-3.5 py-[19px]">
+        <div className="stagger panel-pad-x flex flex-col gap-4 py-[21px]">
           {budgets.map((budget) => (
             <MeterRow
               key={budget.id}
@@ -319,19 +324,17 @@ function BudgetsWidget({ budgets }: { readonly budgets: readonly BudgetRow[] }) 
  * the question it answers is about the whole screen and not about one panel on
  * it. `getSetupChecklist` takes it away for good once the last step is ticked.
  */
-function SetupPanel({ checklist }: { readonly checklist: SetupChecklist }) {
+async function SetupPanel({ checklist }: { readonly checklist: SetupChecklist }) {
+  const t = await getT();
   return (
     <Panel className="panel-pad">
       <div className="border-divider flex flex-wrap items-start justify-between gap-3 border-b pb-3.5">
         <div className="min-w-0 flex-1">
-          <h2 className="panel-title">Set up your ledger</h2>
-          <p className="text-meta text-muted mt-0.5">
-            A few steps, and every panel below starts answering.
-          </p>
+          <h2 className="panel-title">{t("Set up your ledger")}</h2>
+          <p className="text-meta text-muted mt-0.5">{t("A few steps, and every panel below starts answering.")}</p>
         </div>
         <span className="tag tag-neutral flex-none">
-          {checklist.doneCount} of {checklist.steps.length} done
-        </span>
+          {t("{doneCount} of {count} done", { doneCount: checklist.doneCount, count: checklist.steps.length })}</span>
       </div>
 
       <ol>
@@ -396,7 +399,8 @@ function SetupAction({ step }: { readonly step: SetupStep }) {
  * empty panel, so they do not print the same line — and only the second is
  * something the reader can act on.
  */
-function RecentPanelBody({ recent }: { readonly recent: RecentTransactions }) {
+async function RecentPanelBody({ recent }: { readonly recent: RecentTransactions }) {
+  const t = await getT();
   if (recent.error) {
     return <PanelNotice tone="expense">{recent.error}</PanelNotice>;
   }
@@ -405,18 +409,14 @@ function RecentPanelBody({ recent }: { readonly recent: RecentTransactions }) {
       <PanelNotice
         action={
           <OpenTransactionButton className="btn btn-secondary text-note">
-            <Icon name="plus" size={14} />
-            Add transaction
-          </OpenTransactionButton>
+            <Icon name="plus" size={14} />{t("Add transaction")}</OpenTransactionButton>
         }
-      >
-        Nothing recorded yet. The first entry you add shows up here.
-      </PanelNotice>
+      >{t("Nothing recorded yet. The first entry you add shows up here.")}</PanelNotice>
     );
   }
 
   return (
-    <ul>
+    <ul className="cascade">
       {recent.items.map((entry) => (
         <RecentTransactionRow key={entry.id} entry={entry} />
       ))}
@@ -449,57 +449,41 @@ function MonthStats({ screen }: { readonly screen: DashboardScreen }) {
   );
 }
 
-/** What the two colours stand for; the net form draws one figure, signed. */
-const SERIES_LEGEND = { up: "Income", down: "Expense" } as const;
-const NET_LEGEND = { up: "Kept", down: "Overspent" } as const;
-
 /** Bars with nothing in them are a flat axis, which says less than a sentence. */
-function TrendPanelBody({
+async function TrendPanelBody({
   screen,
   kind,
 }: {
   readonly screen: DashboardScreen;
   readonly kind: TrendChartKind;
 }) {
+  const t = await getT();
   if (screen.trendError) {
     return <PanelNotice tone="expense">{screen.trendError}</PanelNotice>;
   }
-  if (screen.bars.length === 0) {
+  if (screen.trend.bars.length === 0) {
     return (
       <PanelNotice
         action={
           <OpenTransactionButton className="btn btn-secondary text-note">
-            <Icon name="plus" size={14} />
-            Add transaction
-          </OpenTransactionButton>
+            <Icon name="plus" size={14} />{t("Add transaction")}</OpenTransactionButton>
         }
-      >
-        No entries in this range yet.
-      </PanelNotice>
+      >{t("No entries in this range yet.")}</PanelNotice>
     );
   }
 
-  const legend = kind === "net" ? NET_LEGEND : SERIES_LEGEND;
-
-  return (
-    <>
-      <LegendList className="mt-3.5">
-        <LegendItem label={legend.up} fillClass="bg-income" />
-        <LegendItem label={legend.down} fillClass="bg-expense" />
-      </LegendList>
-      <TrendChart bars={screen.bars} kind={kind} />
-    </>
-  );
+  return <TrendChart data={screen.trend} kind={kind} />;
 }
 
 /** A ring with no spend in it is a circle of nothing, so it says that instead. */
-function CategoryPanelBody({
+async function CategoryPanelBody({
   screen,
   kind,
 }: {
   readonly screen: DashboardScreen;
   readonly kind: CategoryChartKind;
 }) {
+  const t = await getT();
   if (screen.monthError) {
     return <PanelNotice tone="expense">{screen.monthError}</PanelNotice>;
   }
@@ -507,14 +491,10 @@ function CategoryPanelBody({
     return (
       <PanelNotice
         action={
-          <Link href="/categories" className="btn btn-secondary text-note">
-            See categories
-            <Icon name="right" size={14} />
+          <Link href="/categories" className="btn btn-secondary text-note">{t("See categories")}<Icon name="right" size={14} />
           </Link>
         }
-      >
-        No spending recorded this month, so there is nothing to split yet.
-      </PanelNotice>
+      >{t("No spending recorded this month, so there is nothing to split yet.")}</PanelNotice>
     );
   }
   return <CategoryChart data={screen.donut} kind={kind} />;

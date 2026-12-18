@@ -195,7 +195,7 @@ export async function apiRequest(
   };
 }
 
-/** The raw response, for the one endpoint whose body is not JSON: the audit log CSV. */
+/** The raw response, for the endpoints whose body is a file rather than JSON. */
 export async function apiStream(
   request: ApiRequest,
 ): Promise<Response | null> {

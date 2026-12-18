@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { buildHref, type RawSearchParams } from "@/lib/search-params";
 import type { Paged } from "@/lib/pagination";
 import { cx } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
 
 /** Params the bar owns itself and must not echo back as hidden inputs. */
 const OWNED = new Set(["size", "page"]);
@@ -26,7 +27,7 @@ type PaginationBarProps = {
   readonly formId: string;
 };
 
-export function PaginationBar({
+export async function PaginationBar({
   paged,
   basePath,
   params,
@@ -34,6 +35,7 @@ export function PaginationBar({
   sizes,
   formId,
 }: PaginationBarProps) {
+  const t = await getT();
   const hidden = Object.entries(params).filter(
     ([key, value]) => !OWNED.has(key) && typeof value === "string" && value,
   );
@@ -47,14 +49,12 @@ export function PaginationBar({
         {hidden.map(([key, value]) => (
           <input key={key} type="hidden" name={key} value={String(value)} />
         ))}
-        <label className="text-note text-muted" htmlFor={`${formId}-size`}>
-          Show
-        </label>
+        <label className="text-note text-muted" htmlFor={`${formId}-size`}>{t("Show")}</label>
         <select
           id={`${formId}-size`}
           name="size"
           defaultValue={String(paged.size)}
-          className="input h-[34px] w-auto min-w-[72px] px-2.5"
+          className="input h-[34px] w-auto min-w-[72px] pl-2.5"
         >
           {sizes.map((size) => (
             <option key={size} value={size}>
@@ -63,13 +63,17 @@ export function PaginationBar({
           ))}
         </select>
         <span className="text-note text-muted">
-          {paged.rangeLabel} {unit}
+          {t("{range} of {total} {unit}", {
+            range: paged.range,
+            total: paged.total,
+            unit: t(unit),
+          })}
         </span>
         <FilterSubmit />
       </FilterForm>
 
       {paged.pages > 1 ? (
-        <nav aria-label="Pagination" className="flex items-center gap-1.5">
+        <nav aria-label={t("Pagination")} className="flex items-center gap-1.5">
           <PageArrow
             direction="previous"
             enabled={paged.hasPrevious}
@@ -88,7 +92,7 @@ export function PaginationBar({
                 key={entry.key}
                 href={buildHref(basePath, params, { page: entry.value })}
                 aria-current={entry.isCurrent ? "page" : undefined}
-                aria-label={`Page ${entry.value}`}
+                aria-label={t("Page {value}", { value: entry.value })}
                 className={cx(
                   NUMBER_CLASS,
                   entry.isCurrent
@@ -111,7 +115,7 @@ export function PaginationBar({
   );
 }
 
-function PageArrow({
+async function PageArrow({
   direction,
   enabled,
   href,
@@ -120,7 +124,8 @@ function PageArrow({
   readonly enabled: boolean;
   readonly href: string;
 }) {
-  const label = direction === "previous" ? "Previous page" : "Next page";
+  const t = await getT();
+  const label = direction === "previous" ? t("Previous page") : t("Next page");
   const icon = (
     <Icon
       name="right"

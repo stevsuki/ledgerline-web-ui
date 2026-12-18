@@ -14,9 +14,11 @@ import {
 } from "@/lib/auth/fields";
 import { IDLE_AUTH_STATE } from "@/lib/auth/form-state";
 import { RESET_PASSWORD_PATH } from "@/lib/auth/routes";
+import { useT } from "@/lib/i18n/client";
 
 /** The sign-in card's fields. */
 export function SignInForm({ returnTo }: { readonly returnTo: string }) {
+  const t = useT();
   const [state, formAction, pending] = useActionState(
     signInAction,
     IDLE_AUTH_STATE,
@@ -31,7 +33,7 @@ export function SignInForm({ returnTo }: { readonly returnTo: string }) {
       <TextField
         id="signin-email"
         name={FIELD.email}
-        label="Email"
+        label={t("Email")}
         type="email"
         placeholder="you@studio.id"
         autoComplete="email"
@@ -42,7 +44,7 @@ export function SignInForm({ returnTo }: { readonly returnTo: string }) {
       <TextField
         id="signin-password"
         name={FIELD.password}
-        label="Password"
+        label={t("Password")}
         type="password"
         autoComplete="current-password"
         required
@@ -55,18 +57,14 @@ export function SignInForm({ returnTo }: { readonly returnTo: string }) {
         <ToggleRow
           id="signin-remember"
           name={FIELD.remember}
-          label="Keep me signed in"
+          label={t("Keep me signed in")}
           labelFirst={false}
           defaultChecked
         />
-        <Link href={RESET_PASSWORD_PATH} className="btn btn-ghost text-note">
-          Forgot?
-        </Link>
+        <Link href={RESET_PASSWORD_PATH} className="btn btn-ghost text-note">{t("Forgot?")}</Link>
       </div>
 
-      <SubmitButton pending={pending} pendingLabel="Signing in…">
-        Sign in
-      </SubmitButton>
+      <SubmitButton pending={pending} pendingLabel={t("Signing in…")}>{t("Sign in")}</SubmitButton>
     </form>
   );
 }

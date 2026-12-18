@@ -27,6 +27,9 @@ import {
   parsePercent,
   toWholePercent,
 } from "@/lib/format";
+import { parseCurrency } from "@/lib/wallet-fields";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
 
 /**
  * The budgets screen's mutations, over the live `/budgets` endpoints.
@@ -106,14 +109,14 @@ type ReadResult =
       readonly fieldErrors: Readonly<Record<string, string>>;
     };
 
-function readInput(formData: FormData): ReadResult {
+function readInput(t: Translate, formData: FormData): ReadResult {
   const categoryId = text(formData, BUDGET_FIELD.category);
   // On an edit the field is a hidden echo of the budget's own category, so an
   // empty one means the form was tampered with rather than mis-filled.
   if (!categoryId) {
     return {
       ok: false,
-      fieldErrors: { [BUDGET_FIELD.category]: CATEGORY_ERROR },
+      fieldErrors: { [BUDGET_FIELD.category]: t(CATEGORY_ERROR) },
     };
   }
 
@@ -121,9 +124,10 @@ function readInput(formData: FormData): ReadResult {
 
   // A limit of 0 is not a budget, it is a ban — and every percentage on the
   // screen would be dividing by it.
-  const limit = parseFigure(text(formData, BUDGET_FIELD.limit), "IDR");
+  const currency = parseCurrency(text(formData, BUDGET_FIELD.currency));
+  const limit = parseFigure(text(formData, BUDGET_FIELD.limit), currency);
   if (limit === null || limit <= 0) {
-    fieldErrors[BUDGET_FIELD.limit] = LIMIT_ERROR;
+    fieldErrors[BUDGET_FIELD.limit] = t(LIMIT_ERROR);
   }
 
   // A fixed commitment hides the threshold control, and the table refuses any
@@ -131,7 +135,7 @@ function readInput(formData: FormData): ReadResult {
   const isFixed = checked(formData, BUDGET_FIELD.isFixed);
   const threshold = isFixed ? FIXED_THRESHOLD_PERCENT : readThreshold(formData);
   if (threshold === null) {
-    fieldErrors[thresholdField(formData)] = THRESHOLD_ERROR;
+    fieldErrors[thresholdField(formData)] = t(THRESHOLD_ERROR);
   }
 
   if (limit === null || limit <= 0 || threshold === null) {
@@ -142,6 +146,7 @@ function readInput(formData: FormData): ReadResult {
     ok: true,
     input: {
       categoryId,
+      currency,
       monthlyLimit: limit,
       alertThresholdPercent: threshold,
       isFixed,
@@ -168,12 +173,13 @@ export async function saveBudgetAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, BUDGET_FIELD.id);
   const values = submittedValues(formData);
 
-  const read = readInput(formData);
+  const read = readInput(t, formData);
   if (!read.ok) {
-    return localFailureState(CHECK_FIELDS, read.fieldErrors, values);
+    return localFailureState(t(CHECK_FIELDS), read.fieldErrors, values);
   }
 
   const accessToken = await requireAccessToken();
@@ -182,12 +188,14 @@ export async function saveBudgetAction(
     : await createBudget(accessToken, read.input);
 
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   revalidateBudgets();
   return noticeState(
-    `${result.data.categoryName} budget ${id ? "updated" : "created"}.`,
+    id
+      ? t("{name} budget updated.", { name: result.data.categoryName })
+      : t("{name} budget created.", { name: result.data.categoryName }),
   );
 }
 
@@ -197,6 +205,7 @@ export async function saveBudgetAction(
  * "" means it went through.
  */
 export async function deleteBudgetAction(id: string): Promise<string> {
+  const t = await getT();
   if (!id) {
     return "";
   }
@@ -204,7 +213,7 @@ export async function deleteBudgetAction(id: string): Promise<string> {
   const accessToken = await requireAccessToken();
   const result = await deleteBudget(accessToken, id);
   if (!result.ok) {
-    return failureState(result.error).error;
+    return failureState(t, result.error).error;
   }
 
   revalidateBudgets();

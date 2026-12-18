@@ -22,6 +22,7 @@ import type { CurrencyCode, WalletKind } from "@/types/ledger";
 const WALLETS = "/wallets";
 const OVERVIEW = `${WALLETS}/overview`;
 const OPTIONS = `${WALLETS}/options`;
+const NET_WORTH = `${WALLETS}/net-worth`;
 
 /**
  * A wallet exactly as the API states it: raw figures in the wallet's own
@@ -205,6 +206,59 @@ export async function fetchWalletOverview(
   return withParsed(
     await apiRequest({ path: OVERVIEW, method: "GET", accessToken }),
     parseOverview,
+  );
+}
+
+/** Where one month closed. `debts` is zero or negative, and `net` is the two together. */
+export type NetWorthPoint = {
+  /** "2026-09". */
+  readonly month: string;
+  readonly assets: number;
+  readonly debts: number;
+  readonly net: number;
+};
+
+export type NetWorthRecord = {
+  readonly currency: CurrencyCode;
+  /** Oldest first; the last is the running month, as it stands now. */
+  readonly points: readonly NetWorthPoint[];
+  readonly uncountedWallets: number;
+};
+
+function parseNetWorthPoint(raw: unknown): NetWorthPoint | null {
+  const month = isRecord(raw) ? readString(raw, "month") : null;
+  if (!isRecord(raw) || !month) {
+    return null;
+  }
+  return {
+    month,
+    assets: readNumber(raw, "assets") ?? 0,
+    debts: readNumber(raw, "debts") ?? 0,
+    net: readNumber(raw, "net") ?? 0,
+  };
+}
+
+function parseNetWorth(raw: unknown): NetWorthRecord | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const points = Array.isArray(raw.points) ? raw.points : [];
+  return {
+    currency: readEnum(raw, "currency", CURRENCY_ORDER, "IDR"),
+    points: points
+      .map(parseNetWorthPoint)
+      .filter((point): point is NetWorthPoint => point !== null),
+    uncountedWallets: readNumber(raw, "uncounted_wallets") ?? 0,
+  };
+}
+
+/** GET /wallets/net-worth — up to twelve month ends, worked back from today. */
+export async function fetchNetWorth(
+  accessToken: string,
+): Promise<ApiResult<NetWorthRecord>> {
+  return withParsed(
+    await apiRequest({ path: NET_WORTH, method: "GET", accessToken }),
+    parseNetWorth,
   );
 }
 

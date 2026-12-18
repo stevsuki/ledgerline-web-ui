@@ -20,7 +20,6 @@ const PATH_BY_CODE: Readonly<Record<string, string>> = {
   roles: "/roles",
   audit: "/audit",
   settings: "/settings",
-  mobile: "/mobile",
 };
 
 export function pathForMenu(code: string): string | undefined {
@@ -34,14 +33,10 @@ export function pathForMenu(code: string): string | undefined {
  * They stay in the rail — they are the reference the live screens are built
  * against — but they are marked, so a new account does not read someone else's
  * goals and bills as its own. A code leaves this list the day its screen is
- * served from the API.
+ * served from the API — shared was the last, so it is empty now and waits for
+ * the next screen built ahead of its endpoint.
  */
-const PREVIEW_CODES: ReadonlySet<string> = new Set([
-  "goals",
-  "insights",
-  "shared",
-  "reminders",
-]);
+const PREVIEW_CODES: ReadonlySet<string> = new Set<string>();
 
 export function isPreviewMenu(code: string): boolean {
   return PREVIEW_CODES.has(code);
@@ -120,7 +115,6 @@ const MENU_CATALOGUE: readonly PermissionModule[] = [
   { id: "b0000000-0000-0000-0000-000000000011", code: "roles", label: "Roles", icon: "shield" },
   { id: "b0000000-0000-0000-0000-000000000012", code: "audit", label: "Audit log", icon: "search" },
   { id: "b0000000-0000-0000-0000-000000000013", code: "settings", label: "Settings", icon: "gear" },
-  { id: "b0000000-0000-0000-0000-000000000014", code: "mobile", label: "Mobile", icon: "phone" },
   // A menu of its own rather than a panel inside Budgets: `/categories` is a
   // real backend resource (full CRUD, user-scoped, its own error codes) while
   // budgets has no table and no endpoint at all — only

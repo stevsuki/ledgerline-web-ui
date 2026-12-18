@@ -5,6 +5,7 @@ import { useActionState, useId, useState } from "react";
 
 import { FormBanner } from "@/components/auth/form-feedback";
 import { IconChoiceField } from "@/components/ui/icon-picker";
+import { CheckCell } from "@/components/ui/check-cell";
 import { Icon } from "@/components/ui/icon";
 import type { IconKey } from "@/lib/icon-choice";
 import { TableScroll } from "@/components/ui/layout";
@@ -27,6 +28,8 @@ import {
   PERMISSION_ACTIONS,
   type PermissionAction,
 } from "@/types/access";
+import type { Translate } from "@/lib/i18n/translate";
+import { useT } from "@/lib/i18n/client";
 
 /** The role editor. It is a client component because the matrix is live. */
 
@@ -46,11 +49,11 @@ function toGrants(initial: GrantMap): Grants {
   return grants;
 }
 
-function saveLabel(isEdit: boolean, isPending: boolean): string {
+function saveLabel(t: Translate, isEdit: boolean, isPending: boolean): string {
   if (isPending) {
-    return "Saving…";
+    return t("Saving…");
   }
-  return isEdit ? "Save role" : "Create role";
+  return isEdit ? t("Save role") : t("Create role");
 }
 
 export function RoleForm({
@@ -74,6 +77,7 @@ export function RoleForm({
   /** A built-in role: the backend refuses to rename it. */
   readonly isSystem: boolean;
 }) {
+  const t = useT();
   const [state, formAction, isPending] = useActionState(
     saveRoleAction,
     IDLE_AUTH_STATE,
@@ -141,8 +145,8 @@ export function RoleForm({
   ).length;
 
   const impact = isEdit
-    ? `${memberCount} member(s) hold this role — saving changes their access immediately.`
-    : NEW_ROLE_IMPACT;
+    ? t("{memberCount} member(s) hold this role — saving changes their access immediately.", { memberCount })
+    : t(NEW_ROLE_IMPACT);
 
   return (
     <form
@@ -166,18 +170,16 @@ export function RoleForm({
       )}
 
       <nav className="text-muted flex items-center gap-2 text-note">
-        <Link href="/roles" className="btn btn-ghost text-note">
-          Role management
-        </Link>
+        <Link href="/roles" className="btn btn-ghost text-note">{t("Role management")}</Link>
         <span>/</span>
-        <span className="text-text">{isEdit ? "Edit role" : "Add new role"}</span>
+        <span className="text-text">{isEdit ? t("Edit role") : t("Add new role")}</span>
       </nav>
 
       {state.error ? <FormBanner tone="error" message={state.error} /> : null}
 
       <Panel className="panel-pad flex flex-col gap-3">
         <div className="field">
-          <label htmlFor="role-name">Role name</label>
+          <label htmlFor="role-name">{t("Role name")}</label>
           <input
             id="role-name"
             name={ACCESS_FIELD.name}
@@ -185,7 +187,7 @@ export function RoleForm({
               "input",
               state.fieldErrors[ACCESS_FIELD.name] && "input-invalid",
             )}
-            placeholder="Input role name"
+            placeholder={t("Input role name")}
             required
             minLength={ROLE_NAME_MIN_LENGTH}
             maxLength={ROLE_NAME_MAX_LENGTH}
@@ -199,9 +201,7 @@ export function RoleForm({
             </p>
           ) : null}
           {isSystem ? (
-            <p className="text-meta text-muted mt-1.5">
-              Built-in roles keep their name; their permissions can still change.
-            </p>
+            <p className="text-meta text-muted mt-1.5">{t("Built-in roles keep their name; their permissions can still change.")}</p>
           ) : null}
         </div>
 
@@ -209,21 +209,21 @@ export function RoleForm({
         <IconChoiceField
           id="role-icon"
           name={ACCESS_FIELD.icon}
-          label="Icon"
-          note="Shown beside the role name in the list."
+          label={t("Icon")}
+          note={t("Shown beside the role name in the list.")}
           choices={roleIconChoices(pickedIcon)}
           defaultValue={pickedIcon}
         />
 
         <div className="field">
-          <label htmlFor="role-description">Description</label>
+          <label htmlFor="role-description">{t("Description")}</label>
           <textarea
             id="role-description"
             name={ACCESS_FIELD.description}
             className="input"
             rows={3}
             maxLength={ROLE_DESCRIPTION_MAX_LENGTH}
-            placeholder="Input description"
+            placeholder={t("Input description")}
             defaultValue={
               state.values[ACCESS_FIELD.description] ?? initialDescription
             }
@@ -234,34 +234,29 @@ export function RoleForm({
       <Panel>
         <div className="panel-head flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="panel-title">Menu permissions</h2>
+            <h2 className="panel-title">{t("Menu permissions")}</h2>
             <p className="text-meta text-muted mt-0.5">
-              {granted} granted across {touched} of {modules.length} modules
-            </p>
+              {t("{granted} granted across {touched} of {count} modules", { granted, touched, count: modules.length })}</p>
           </div>
           <button
             type="button"
             className="btn btn-secondary text-note"
             onClick={() => setAll(true)}
-          >
-            Select all menus
-          </button>
+          >{t("Select all menus")}</button>
           <button
             type="button"
             className="btn btn-ghost text-note"
             onClick={() => setAll(false)}
-          >
-            Clear
-          </button>
+          >{t("Clear")}</button>
         </div>
 
         <TableScroll minWidth={760}>
           <div className={cx("column-head-access", ROW_GRID)}>
-            <span>Menu name</span>
-            <span className="text-center">Select all</span>
+            <span>{t("Menu name")}</span>
+            <span className="text-center">{t("Select all")}</span>
             {PERMISSION_ACTIONS.map((action) => (
               <span key={action} className="text-center capitalize">
-                {action}
+                {t(action)}
               </span>
             ))}
           </div>
@@ -280,21 +275,23 @@ export function RoleForm({
               >
                 <div className="flex min-w-0 items-center gap-[11px]">
                   <Icon name={entry.icon} size={15} className="text-muted" />
-                  <span className="truncate text-[13px]">{entry.label}</span>
+                  <span className="truncate text-[13px]">{t(entry.label)}</span>
                 </div>
 
-                <PermissionCheckbox
+                <CheckCell
                   checked={allOn}
-                  label={`${allOn ? "Clear" : "Select"} all on ${entry.label}`}
+                  label={t(allOn ? "Clear all on {label}" : "Select all on {label}", {
+                    label: t(entry.label),
+                  })}
                   onToggle={() => toggleRow(entry)}
                 />
 
                 {/* Every menu offers every action. */}
                 {PERMISSION_ACTIONS.map((action) => (
-                  <PermissionCheckbox
+                  <CheckCell
                     key={action}
                     checked={Boolean(row[action])}
-                    label={`${action} ${entry.label}`}
+                    label={`${t(action)} ${t(entry.label)}`}
                     onToggle={() => toggleCell(entry.id, action)}
                   />
                 ))}
@@ -311,36 +308,10 @@ export function RoleForm({
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={isPending} className="btn btn-primary">
-          {saveLabel(isEdit, isPending)}
+          {saveLabel(t, isEdit, isPending)}
         </button>
-        <Link href="/roles" className="btn btn-secondary">
-          Cancel
-        </Link>
+        <Link href="/roles" className="btn btn-secondary">{t("Cancel")}</Link>
       </div>
     </form>
-  );
-}
-
-function PermissionCheckbox({
-  checked,
-  label,
-  onToggle,
-}: {
-  readonly checked: boolean;
-  readonly label: string;
-  readonly onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={label}
-      title={label}
-      className="perm-cell"
-      onClick={onToggle}
-    >
-      {checked ? <Icon name="check" size={12} /> : null}
-    </button>
   );
 }

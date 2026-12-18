@@ -1,34 +1,59 @@
-import type { Metadata } from "next";
 
 import { AppScreen } from "@/components/shell/app-screen";
+import { TransferPanel } from "@/components/transactions/transfer-panel";
 import { CardGrid, ScreenStack, SplitGrid } from "@/components/ui/layout";
 import { Panel, PanelNotice, SectionPanel } from "@/components/ui/panel";
-import {
-  IconTile,
-  LegendItem,
-  LegendList,
-  StackedBar,
-  Tag,
-} from "@/components/ui/primitives";
+import { IconTile, Tag } from "@/components/ui/primitives";
+import { RollingFigure } from "@/components/ui/rolling-figure";
+import { ShareStrip } from "@/components/ui/share-strip";
+import { NetWorthChart } from "@/components/wallets/net-worth-chart";
 import {
   AddWalletCard,
   EditWalletButton,
   WalletEditorProvider,
 } from "@/components/wallets/wallet-editor";
-import {
-  WALLET_CURRENCY_OPTIONS,
-  WALLET_KIND_OPTIONS,
-  getWalletsScreen,
-} from "@/lib/data/wallets";
+import { canReadMenu } from "@/lib/access/menus";
+import { requireProfile } from "@/lib/auth/session";
+import { getNetWorthScreen, type NetWorthScreen } from "@/lib/data/net-worth";
+import { TRANSFER_PAGE_SIZES, getTransfers } from "@/lib/data/transfers";
+import { WALLET_KIND_OPTIONS, getWalletsScreen } from "@/lib/data/wallets";
 import { PAGE_META } from "@/lib/nav";
-import { RAMP_BG, TEXT_TONE, cx } from "@/lib/tone";
-import type { WalletCard, WalletSummary } from "@/types/ledger";
+import { readPage, readSize } from "@/lib/search-params";
+import { TEXT_TONE, cx } from "@/lib/tone";
+import { CURRENCY_OPTIONS } from "@/lib/wallet-fields";
+import type { RampStep, WalletCard, WalletSummary } from "@/types/ledger";
+import { titled } from "@/lib/i18n/metadata";
+import { translateLabels } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: PAGE_META.wallets.title };
+export const generateMetadata = titled(PAGE_META.wallets.title);
+
+const BASE_PATH = "/wallets";
+
+/** Transfers are recorded from the ledger's sheet, so they sit behind its menu. */
+const TRANSACTIONS_MENU = "transactions";
+/** Below this there is nowhere to move money to. */
+const MIN_TRANSFER_WALLETS = 2;
+
+/** A card wears the colour of its share of the bar above, so the two read as one. */
+const TINT: Readonly<Record<RampStep, string>> = {
+  c1: "[--tint:var(--color-c1)]",
+  c2: "[--tint:var(--color-c2)]",
+  c3: "[--tint:var(--color-c3)]",
+  c4: "[--tint:var(--color-c4)]",
+  c5: "[--tint:var(--color-c5)]",
+  c6: "[--tint:var(--color-c6)]",
+  c7: "[--tint:var(--color-c7)]",
+};
 
 function WalletTile({ wallet }: { readonly wallet: WalletCard }) {
   return (
-    <Panel className="panel-pad flex min-h-[164px] flex-col">
+    <Panel
+      className={cx(
+        "panel-live panel-pad flex min-h-[164px] flex-col",
+        wallet.color !== null && `panel-tinted ${TINT[wallet.color]}`,
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <IconTile
           name={wallet.icon}
@@ -48,7 +73,7 @@ function WalletTile({ wallet }: { readonly wallet: WalletCard }) {
           wallet.isNegative ? TEXT_TONE.expense : TEXT_TONE.text,
         )}
       >
-        {wallet.balance}
+        <RollingFigure value={wallet.balance} />
       </p>
       <p className="text-meta text-muted mt-[3px]">{wallet.sub}</p>
     </Panel>
@@ -56,13 +81,14 @@ function WalletTile({ wallet }: { readonly wallet: WalletCard }) {
 }
 
 /** The headline figure, and the two things a single total cannot honestly say. */
-function MoneyHeld({ summary }: { readonly summary: WalletSummary }) {
+async function MoneyHeld({ summary }: { readonly summary: WalletSummary }) {
+  const t = await getT();
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <span className="panel-kicker">Money held</span>
+        <span className="panel-kicker">{t("Money held")}</span>
         <p className="text-stat mt-2 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums">
-          {summary.total}
+          <RollingFigure value={summary.total} />
         </p>
         <p className="text-meta text-muted mt-1">{summary.meta}</p>
       </div>
@@ -91,64 +117,92 @@ function MoneyHeld({ summary }: { readonly summary: WalletSummary }) {
   );
 }
 
-/** Each wallet's share of the money held, in the order the cards sit below. */
-function HeldSplit({ summary }: { readonly summary: WalletSummary }) {
-  return (
-    <div>
-      <StackedBar
-        segments={summary.shares.map((share) => ({
-          id: share.id,
-          width: share.width,
-          fillClass: RAMP_BG[share.step],
-        }))}
-      />
-      <LegendList className="mt-3">
-        {summary.shares.map((share) => (
-          <LegendItem
-            key={share.id}
-            label={share.label}
-            fillClass={RAMP_BG[share.step]}
-          />
-        ))}
-      </LegendList>
-    </div>
-  );
-}
-
 /**
  * The summary leads the screen: its split is a bar of the very cards printed
  * under it, so the legend and the grid read as one thing.
  */
-function BalanceSummaryPanel({
+async function BalanceSummaryPanel({
   summary,
 }: {
   readonly summary: WalletSummary;
 }) {
+  const t = await getT();
   return (
     <SectionPanel
-      title="Balance summary"
-      description="Nothing here syncs — every figure is one you entered."
+      title={t("Balance summary")}
+      description={t("Nothing here syncs — every figure is one you entered.")}
       bodyClassName="mt-4"
     >
       <SplitGrid minWidth={260} ratio={1} gap={28}>
         <MoneyHeld summary={summary} />
-        {summary.shares.length > 0 ? <HeldSplit summary={summary} /> : null}
+        {summary.shares.length > 0 ? (
+          <ShareStrip items={summary.shares} />
+        ) : null}
       </SplitGrid>
     </SectionPanel>
   );
 }
 
-export default async function WalletsPage() {
-  const { wallets, summary, error } = await getWalletsScreen();
+/** A line needs two ends, so a first month states its figure and waits. */
+const MIN_MONTHS = 2;
+
+async function NetWorthPanel({ worth }: { readonly worth: NetWorthScreen }) {
+  const t = await getT();
+  return (
+    <SectionPanel title={t("Net worth")} description={worth.note} bodyClassName="mt-4">
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-[26px] font-semibold tracking-[-0.03em] tabular-nums">
+          <RollingFigure value={worth.total} />
+        </span>
+        {worth.change ? (
+          <span
+            className={cx("text-note font-semibold", TEXT_TONE[worth.changeTone])}
+          >
+            {worth.change}
+          </span>
+        ) : null}
+      </p>
+      <div className="mt-5">
+        {worth.columns.length < MIN_MONTHS ? (
+          <p className="text-muted text-note">{t("The chart starts once there are two months to join.")}</p>
+        ) : (
+          <NetWorthChart
+            columns={worth.columns}
+            ticks={worth.ticks}
+            zeroShare={worth.zeroShare}
+          />
+        )}
+      </div>
+    </SectionPanel>
+  );
+}
+
+export default async function WalletsPage(
+  props: Readonly<PageProps<"/wallets">>,
+) {
+  const t = await getT();
+  const params = await props.searchParams;
+  const { user, menus } = await requireProfile();
+  const [{ wallets, summary, error }, worth, transfers] = await Promise.all([
+    getWalletsScreen(),
+    getNetWorthScreen(),
+    canReadMenu(menus, TRANSACTIONS_MENU)
+      ? getTransfers(readPage(params), readSize(params, TRANSFER_PAGE_SIZES))
+      : null,
+  ]);
+  const showsTransfers =
+    transfers !== null &&
+    (wallets.length >= MIN_TRANSFER_WALLETS || transfers.page.total > 0);
 
   return (
     <AppScreen
-      title={PAGE_META.wallets.title}
-      subtitle={PAGE_META.wallets.subtitle}
+      title={t(PAGE_META.wallets.title)}
+      subtitle={t(PAGE_META.wallets.subtitle)}
     >
       <WalletEditorProvider
-        kinds={WALLET_KIND_OPTIONS}
-        currencies={WALLET_CURRENCY_OPTIONS}
+        kinds={translateLabels(t, WALLET_KIND_OPTIONS)}
+        currencies={translateLabels(t, CURRENCY_OPTIONS)}
+        defaultCurrency={user.baseCurrency}
       >
         <ScreenStack>
           {/* A total of Rp0 would be a claim; when the API is silent, say so. */}
@@ -160,6 +214,8 @@ export default async function WalletsPage() {
             <BalanceSummaryPanel summary={summary} />
           )}
 
+          {worth.columns.length > 0 ? <NetWorthPanel worth={worth} /> : null}
+
           <CardGrid minWidth={262}>
             {wallets.map((wallet) => (
               <WalletTile key={wallet.id} wallet={wallet} />
@@ -167,6 +223,16 @@ export default async function WalletsPage() {
 
             <AddWalletCard />
           </CardGrid>
+
+          {showsTransfers ? (
+            <TransferPanel
+              paged={transfers.page}
+              error={transfers.error}
+              sizes={TRANSFER_PAGE_SIZES}
+              basePath={BASE_PATH}
+              params={params}
+            />
+          ) : null}
         </ScreenStack>
       </WalletEditorProvider>
     </AppScreen>

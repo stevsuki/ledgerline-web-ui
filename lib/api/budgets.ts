@@ -3,6 +3,7 @@ import type { IconKey } from "@/lib/icon-choice";
 import { apiRequest, withParsed, withoutData } from "@/lib/api/client";
 import { isRecord, readBoolean, readNumber, readString } from "@/lib/api/parse";
 import { colorOrBlank } from "@/lib/category-fields";
+import { DEFAULT_CURRENCY } from "@/lib/format";
 import { CURRENCY_ORDER } from "@/lib/wallet-fields";
 import type { ApiResult } from "@/types/api";
 import type { CurrencyCode, ColorKey } from "@/types/ledger";
@@ -25,9 +26,6 @@ import type { CurrencyCode, ColorKey } from "@/types/ledger";
 
 const BUDGETS = "/budgets";
 const OVERVIEW = `${BUDGETS}/overview`;
-
-/** Both writes send this; the overview counts only budgets kept in it. */
-export const BUDGET_BASE_CURRENCY: CurrencyCode = "IDR";
 
 export type BudgetRecord = {
   readonly id: string;
@@ -117,7 +115,7 @@ function readColor(raw: Record<string, unknown>): ColorKey | "" {
 
 function readCurrency(raw: Record<string, unknown>): CurrencyCode {
   const value = readString(raw, "currency");
-  return CURRENCY_ORDER.find((code) => code === value) ?? BUDGET_BASE_CURRENCY;
+  return CURRENCY_ORDER.find((code) => code === value) ?? DEFAULT_CURRENCY;
 }
 
 function readCount(raw: Record<string, unknown>, key: string): number {
@@ -302,6 +300,7 @@ export async function fetchBudgetOverview(
 /** What the editor saves. The threshold is a whole percentage, as stored. */
 export type BudgetInput = {
   readonly categoryId: string;
+  readonly currency: CurrencyCode;
   readonly monthlyLimit: number;
   readonly alertThresholdPercent: number;
   readonly isFixed: boolean;
@@ -320,7 +319,7 @@ function budgetBody(
   isEdit: boolean,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    currency: BUDGET_BASE_CURRENCY,
+    currency: input.currency,
     monthly_limit: input.monthlyLimit,
     alert_threshold_percent: input.alertThresholdPercent,
     is_fixed: input.isFixed,

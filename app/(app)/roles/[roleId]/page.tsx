@@ -9,18 +9,21 @@ import {
   toGrantMap,
 } from "@/lib/data/access";
 import { PAGE_META } from "@/lib/nav";
+import { getT } from "@/lib/i18n/server";
 
 export async function generateMetadata(
   props: Readonly<PageProps<"/roles/[roleId]">>,
 ): Promise<Metadata> {
+  const t = await getT();
   const { roleId } = await props.params;
   const role = await getRole(roleId);
-  return { title: role ? `Edit ${role.name}` : "Role not found" };
+  return { title: role ? t("Edit {name}", { name: role.name }) : t("Role not found") };
 }
 
 export default async function EditRolePage(
   props: Readonly<PageProps<"/roles/[roleId]">>,
 ) {
+  const t = await getT();
   const { roleId } = await props.params;
   const [role, modules] = await Promise.all([
     getRole(roleId),
@@ -33,9 +36,8 @@ export default async function EditRolePage(
 
   return (
     <AppScreen
-      title={PAGE_META.roleEdit.title}
-      subtitle={PAGE_META.roleEdit.subtitle}
-      maxWidth={1240}
+      title={t(PAGE_META.roleEdit.title)}
+      subtitle={t(PAGE_META.roleEdit.subtitle)}
     >
       <RoleForm
         roleId={role.id}

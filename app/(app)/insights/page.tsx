@@ -1,141 +1,149 @@
-import type { Metadata } from "next";
 
+import { ComparisonChart } from "@/components/insights/comparison-chart";
 import { AppScreen } from "@/components/shell/app-screen";
-import { ActionButton } from "@/components/ui/action-button";
 import { Icon } from "@/components/ui/icon";
-import { CardGrid, ScreenStack, SplitGrid } from "@/components/ui/layout";
-import { Panel, PanelHeader, SectionPanel } from "@/components/ui/panel";
-import { LegendItem, LegendList } from "@/components/ui/primitives";
-import {
-  COMPARE_LEGEND,
-  getCategoryComparison,
-  getCategoryRanking,
-  getInsights,
-} from "@/lib/data/analytics";
+import { ScreenStack, SplitGrid } from "@/components/ui/layout";
+import { Panel, PanelHeader, PanelNotice } from "@/components/ui/panel";
+import { getInsightsScreen } from "@/lib/data/insights";
 import { PAGE_META } from "@/lib/nav";
-import { RAMP_BG, TEXT_TONE, cx, paintClass, paintStyle } from "@/lib/tone";
+import { TEXT_TONE, cx, paintClass, paintStyle } from "@/lib/tone";
+import type { CategoryRank, Insight } from "@/types/ledger";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
 
-export const metadata: Metadata = { title: PAGE_META.insights.title };
+export const generateMetadata = titled(PAGE_META.insights.title);
+
+const EXPORT_PATH = "/insights/export";
+
+/**
+ * The columns follow the count — up to four cards, and fewer on a thin ledger —
+ * so every row is full and ends on the same edge as the panels under it.
+ */
+const COLUMNS_BY_COUNT: Readonly<Record<number, string>> = {
+  2: "sm:grid-cols-2",
+  3: "lg:grid-cols-3",
+  4: "sm:grid-cols-2 xl:grid-cols-4",
+};
+/** The cards' `gap-3.5`, so the gutters of both rows line up. */
+const GRID_GAP = 14;
 
 export default async function InsightsPage() {
-  const [comparison, ranking, insights] = await Promise.all([
-    getCategoryComparison(),
-    getCategoryRanking(),
-    getInsights(),
-  ]);
+  const t = await getT();
+  const screen = await getInsightsScreen();
 
   return (
-    <AppScreen
-      title={PAGE_META.insights.title}
-      subtitle={PAGE_META.insights.subtitle}
-      isPreview
-    >
+    <AppScreen title={t(PAGE_META.insights.title)} subtitle={screen.subtitle}>
       <ScreenStack>
-        <CardGrid>
-          {insights.map((insight) => (
-            <Panel key={insight.id} className="panel-pad flex flex-col gap-2">
-              <p
-                className={cx(
-                  "flex items-center gap-2",
-                  TEXT_TONE[insight.tone],
-                )}
-              >
-                <Icon name={insight.icon} size={15} />
-                <span className="text-kicker font-semibold tracking-[0.12em] uppercase">
-                  {insight.kicker}
-                </span>
-              </p>
-              <h2 className="text-lg leading-tight font-semibold tracking-[-0.02em]">
-                {insight.title}
-              </h2>
-              <p className="text-muted text-note">{insight.body}</p>
-            </Panel>
-          ))}
-        </CardGrid>
+        {screen.error ? (
+          <PanelNotice tone="expense">{screen.error}</PanelNotice>
+        ) : null}
 
-        <SplitGrid>
-          <SectionPanel
-            title="Category by month"
-            description="Six months, top four categories"
-            bodyClassName="mt-5"
-          >
-            <div className="flex h-[190px] items-end gap-2 sm:gap-3">
-              {comparison.map((column) => (
-                <div
-                  key={column.label}
-                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
-                >
-                  <div className="flex h-full w-full flex-col justify-end">
-                    {column.parts.map((part) => (
-                      <span
-                        key={part.id}
-                        title={part.title}
-                        className={cx(
-                          "glass-fill animate-grow w-full",
-                          paintClass(part.step),
-                        )}
-                        style={{ ...paintStyle(part.step), height: part.height }}
-                      />
-                    ))}
-                  </div>
-                  <span className="text-muted truncate text-[11px] font-semibold">
-                    {column.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <LegendList className="border-divider mt-4 border-t pt-3.5">
-              {COMPARE_LEGEND.map((entry) => (
-                <LegendItem
-                  key={entry.id}
-                  label={entry.label}
-                  fillClass={RAMP_BG[entry.step]}
-                />
-              ))}
-            </LegendList>
-          </SectionPanel>
-
+        {!screen.error && !screen.hasSpending ? (
           <Panel>
-            <PanelHeader title="Top categories" />
-            <ol>
-              {ranking.map((entry) => (
-                <li
-                  key={entry.label}
-                  className="panel-row-dense flex items-center gap-3"
-                >
-                  <span className="text-muted w-[18px] flex-none text-[13px] font-semibold">
-                    {entry.rank}
-                  </span>
-                  <span className="text-row min-w-0 flex-1 truncate">
-                    {entry.label}
-                  </span>
-                  <span
-                    className={cx(
-                      "text-note flex-none font-semibold",
-                      TEXT_TONE[entry.deltaTone],
-                    )}
-                  >
-                    {entry.delta}
-                  </span>
-                  <span className="flex-none text-right text-[13px] tabular-nums sm:w-[104px]">
-                    {entry.value}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <div className="panel-pad-x py-[17px]">
-              <ActionButton
-                className="btn btn-secondary btn-block"
-                message="Export queued — check your email"
-              >
-                <Icon name="download" size={15} />
-                Export analysis (CSV)
-              </ActionButton>
-            </div>
+            <PanelNotice>{t("Insights compare one month of spending with another, so they appear once there is a month of expenses on record.")}</PanelNotice>
           </Panel>
-        </SplitGrid>
+        ) : null}
+
+        {screen.insights.length > 0 ? (
+          <div
+            className={cx(
+              "stagger grid gap-3.5",
+              COLUMNS_BY_COUNT[screen.insights.length],
+            )}
+          >
+            {screen.insights.map((insight) => (
+              <InsightCard key={insight.id} insight={insight} />
+            ))}
+          </div>
+        ) : null}
+
+        {screen.hasSpending ? (
+          <SplitGrid gap={GRID_GAP} align="stretch">
+            <Panel className="flex flex-col">
+              <PanelHeader
+                title={t("Category by month")}
+                subtitle={screen.comparisonNote}
+              />
+              <ComparisonChart
+                columns={screen.comparison}
+                ticks={screen.comparisonTicks}
+                legend={screen.legend}
+              />
+            </Panel>
+
+            <RankingPanel note={screen.rankingNote} ranking={screen.ranking} />
+          </SplitGrid>
+        ) : null}
       </ScreenStack>
     </AppScreen>
+  );
+}
+
+/** Its three lines sit on the row's own tracks, so a long title in one card moves them all. */
+function InsightCard({ insight }: { readonly insight: Insight }) {
+  return (
+    <Panel className="panel-live panel-pad row-span-3 grid grid-rows-subgrid gap-y-2">
+      <p className={cx("flex items-center gap-2", TEXT_TONE[insight.tone])}>
+        <Icon name={insight.icon} size={15} />
+        <span className="text-kicker font-semibold tracking-[0.12em] uppercase">
+          {insight.kicker}
+        </span>
+      </p>
+      <h2 className="text-lg leading-tight font-semibold tracking-[-0.02em]">
+        {insight.title}
+      </h2>
+      <p className="text-muted text-note">{insight.body}</p>
+    </Panel>
+  );
+}
+
+async function RankingPanel({
+  note,
+  ranking,
+}: {
+  readonly note: string;
+  readonly ranking: readonly CategoryRank[];
+}) {
+  const t = await getT();
+  return (
+    <Panel className="flex flex-col">
+      <PanelHeader title={t("Top categories")} subtitle={note} />
+      {ranking.length === 0 ? (
+        <PanelNotice>{t("Nothing was spent in the last complete month.")}</PanelNotice>
+      ) : null}
+      <ol className="stagger -mb-px">
+        {ranking.map((entry) => (
+          <li key={entry.label} className="panel-row-dense">
+            <div className="flex items-center gap-3">
+              <span className="text-muted w-[18px] flex-none text-[13px] font-semibold">
+                {entry.rank}
+              </span>
+              <span className="text-row min-w-0 flex-1 truncate">{entry.label}</span>
+              <span
+                className={cx("text-note flex-none font-semibold", TEXT_TONE[entry.deltaTone])}
+              >
+                {entry.delta}
+              </span>
+              <span className="flex-none text-right text-[13px] tabular-nums sm:w-[104px]">
+                {entry.value}
+              </span>
+            </div>
+            <div className="track mt-2 ml-[30px] h-1.5">
+              <div
+                className={cx(
+                  "track-fill glass-fill animate-grow-x",
+                  paintClass(entry.color),
+                )}
+                style={{ ...paintStyle(entry.color), width: entry.width }}
+              />
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="panel-foot mt-auto">
+        <a className="btn btn-secondary btn-block" href={EXPORT_PATH} download>
+          <Icon name="download" size={15} />{t("Export analysis (CSV)")}</a>
+      </div>
+    </Panel>
   );
 }

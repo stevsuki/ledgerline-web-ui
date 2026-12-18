@@ -14,9 +14,14 @@ import type { IconKey } from "@/lib/icon-choice";
 import { paginate, type Paged } from "@/lib/pagination";
 import {
   FREQUENCY_LABEL,
+  type RecordMode,
   type RecurringFrequency,
 } from "@/lib/recurring-fields";
 import type { CurrencyCode, MiniStat, Tone } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { plural } from "@/lib/i18n/plural";
+import { errorText } from "@/lib/auth/form-state";
 
 /** The recurring screen, served from `ledgerline-backend`. */
 
@@ -36,6 +41,7 @@ export type RecurringDraft = {
   readonly walletId: string;
   readonly categoryId: string;
   readonly isPaused: boolean;
+  readonly recordMode: RecordMode;
 };
 
 export type RecurringDueState = "paused" | "overdue" | "soon" | "later";
@@ -52,6 +58,8 @@ export type RecurringRow = {
   readonly dueDate: string;
   readonly dueState: RecurringDueState;
   readonly dueTone: Tone;
+  /** Recorded by the schedule itself when it falls due. */
+  readonly isAutomatic: boolean;
   /** Due today or already past: the row asks for its payment to be recorded. */
   readonly needsAction: boolean;
   readonly amount: string;
@@ -82,10 +90,6 @@ export type RecurringScreen = {
   readonly error: string;
 };
 
-function plural(count: number, noun: string): string {
-  return count === 1 ? `${count} ${noun}` : `${count} ${noun}s`;
-}
-
 function dueStateOf(isPaused: boolean, daysLeft: number): RecurringDueState {
   if (isPaused) {
     return "paused";
@@ -103,17 +107,17 @@ const DUE_TONE: Readonly<Record<RecurringDueState, Tone>> = {
   later: "muted",
 };
 
-function dueLabelOf(state: RecurringDueState, daysLeft: number): string {
+function dueLabelOf(t: Translate, state: RecurringDueState, daysLeft: number): string {
   if (state === "paused") {
-    return "Paused";
+    return t("Paused");
   }
   if (state === "overdue") {
-    return `${plural(-daysLeft, "day")} overdue`;
+    return t("{daysLeft} overdue", { daysLeft: plural(t, -daysLeft, "day") });
   }
   if (daysLeft === 0) {
-    return "Due today";
+    return t("Due today");
   }
-  return daysLeft === 1 ? "Due tomorrow" : `Due in ${daysLeft} days`;
+  return daysLeft === 1 ? t("Due tomorrow") : t("Due in {daysLeft} days", { daysLeft });
 }
 
 function toDraft(record: RecurringRecord): RecurringDraft {
@@ -127,10 +131,11 @@ function toDraft(record: RecurringRecord): RecurringDraft {
     walletId: record.walletId,
     categoryId: record.categoryId,
     isPaused: record.isPaused,
+    recordMode: record.isAutomatic ? "auto" : "manual",
   };
 }
 
-function toRow(record: RecurringRecord, today: string): RecurringRow {
+function toRow(t: Translate, record: RecurringRecord, today: string): RecurringRow {
   const daysLeft = daysBetween(today, record.nextDueDate);
   const dueState = dueStateOf(record.isPaused, daysLeft);
 
@@ -139,52 +144,53 @@ function toRow(record: RecurringRecord, today: string): RecurringRow {
     name: record.name,
     wallet: record.walletName,
     icon: record.icon === "" ? ICON_BY_CATEGORY_KIND.expense : record.icon,
-    frequency: FREQUENCY_LABEL[record.frequency],
-    dueLabel: dueLabelOf(dueState, daysLeft),
-    dueDate: record.isPaused ? "" : formatDayMonth(record.nextDueDate),
+    frequency: t(FREQUENCY_LABEL[record.frequency]),
+    dueLabel: dueLabelOf(t, dueState, daysLeft),
+    dueDate: record.isPaused ? "" : formatDayMonth(t, record.nextDueDate),
     dueState,
     dueTone: DUE_TONE[dueState],
+    isAutomatic: record.isAutomatic,
     needsAction: !record.isPaused && daysLeft <= 0,
     amount: formatMoney(record.amount, record.currency),
     draft: toDraft(record),
   };
 }
 
-function dueSoonNote(overview: RecurringOverviewRecord): string {
-  const items = plural(overview.dueSoonCount, "item");
+function dueSoonNote(t: Translate, overview: RecurringOverviewRecord): string {
+  const items = plural(t, overview.dueSoonCount, "item");
   return overview.overdueCount > 0
-    ? `${items} · ${overview.overdueCount} overdue`
+    ? t("{items} · {overdueCount} overdue", { items, overdueCount: overview.overdueCount })
     : items;
 }
 
-function commitmentNote(overview: RecurringOverviewRecord): string {
+function commitmentNote(t: Translate, overview: RecurringOverviewRecord): string {
   return overview.uncountedItems > 0
-    ? `${plural(overview.uncountedItems, "item")} in another currency, not counted here`
-    : "Every active item, spread over a month";
+    ? t("{uncountedItems} in another currency, not counted here", { uncountedItems: plural(t, overview.uncountedItems, "item") })
+    : t("Every active item, spread over a month");
 }
 
-function toStats(overview: RecurringOverviewRecord): readonly MiniStat[] {
+function toStats(t: Translate, overview: RecurringOverviewRecord): readonly MiniStat[] {
   return [
     {
       id: "commitment",
-      label: "Monthly commitment",
+      label: t("Monthly commitment"),
       value: formatMoney(overview.monthlyCommitment, overview.currency),
       tone: "text",
-      note: commitmentNote(overview),
+      note: commitmentNote(t, overview),
     },
     {
       id: "due-soon",
-      label: `Due in ${overview.dueSoonDays} days`,
+      label: t("Due in {dueSoonDays} days", { dueSoonDays: overview.dueSoonDays }),
       value: formatMoney(overview.dueSoonTotal, overview.currency),
       tone: "expense",
-      note: dueSoonNote(overview),
+      note: dueSoonNote(t, overview),
     },
     {
       id: "active",
-      label: "Active items",
+      label: t("Active items"),
       value: String(overview.activeCount),
       tone: "text",
-      note: `${overview.pausedCount} paused`,
+      note: t("{pausedCount} paused", { pausedCount: overview.pausedCount }),
     },
   ];
 }
@@ -214,6 +220,7 @@ function blankDraft(
     walletId: wallet.value,
     categoryId: category.value,
     isPaused: false,
+    recordMode: "manual",
   };
 }
 
@@ -225,6 +232,7 @@ export async function getRecurringScreen(
   page: number,
   size: number,
 ): Promise<RecurringScreen> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const today = todayInJakarta();
 
@@ -253,7 +261,7 @@ export async function getRecurringScreen(
     wallets,
     categories,
     draft: blankDraft(wallets, categories, today),
-    emptyNote: wallets.length === 0 ? NO_WALLET_NOTE : NO_CATEGORY_NOTE,
+    emptyNote: wallets.length === 0 ? t(NO_WALLET_NOTE) : t(NO_CATEGORY_NOTE),
     today,
   };
 
@@ -261,22 +269,22 @@ export async function getRecurringScreen(
     ...form,
     page: paginate<RecurringRow>([], page, size),
     stats: [],
-    subtitle: "The schedule could not be read",
+    subtitle: t("The schedule could not be read"),
   };
   if (!listed.ok) {
-    return { ...unread, error: listed.error.message };
+    return { ...unread, error: errorText(t, listed.error) };
   }
   if (!overview.ok) {
-    return { ...unread, error: overview.error.message };
+    return { ...unread, error: errorText(t, overview.error) };
   }
 
-  const rows = listed.data.map((record) => toRow(record, today));
+  const rows = listed.data.map((record) => toRow(t, record, today));
 
   return {
     ...form,
     page: paginate(rows, page, size),
-    stats: toStats(overview.data),
-    subtitle: `${plural(rows.length, "scheduled item")} · ${formatMoney(overview.data.monthlyCommitment, overview.data.currency)} per month`,
+    stats: toStats(t, overview.data),
+    subtitle: t("{count} · {monthlyCommitment} per month", { count: plural(t, rows.length, "scheduled item"), monthlyCommitment: formatMoney(overview.data.monthlyCommitment, overview.data.currency) }),
     error: "",
   };
 }

@@ -5,6 +5,7 @@ import { DEFAULT_CUSTOM_COLOR, colorOrBlank } from "@/lib/category-fields";
 import { applyMask } from "@/lib/input-mask";
 import { RAMP_BG, cx, isHexColor, paintStyle } from "@/lib/tone";
 import type { ColorKey, RampStep } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
 
 const CUSTOM_COLOR_LABEL = "Your own colour";
 
@@ -129,6 +130,59 @@ export function TextAreaField({
 }
 
 /**
+ * A figure with its currency in front: the one money input every editor uses.
+ *
+ * The box is an `.input` like any other, so it hovers and takes the focus ring
+ * like one — the ring is drawn on the box through `:focus-within`, because the
+ * field that actually holds focus is the borderless input inside it.
+ */
+export function MoneyField({
+  id,
+  name,
+  label,
+  prefix,
+  value,
+  onChange,
+  mask,
+  placeholder = "1.000.000",
+  error,
+  className,
+}: {
+  readonly id: string;
+  readonly name: string;
+  readonly label: string;
+  /** The currency code or symbol printed before the figure. */
+  readonly prefix: string;
+  readonly value: string;
+  readonly onChange: (next: string) => void;
+  /** Regroups the digits as they are typed, e.g. `maskRupiah`. */
+  readonly mask: (text: string) => string;
+  readonly placeholder?: string;
+  readonly error?: string;
+  readonly className?: string;
+}) {
+  return (
+    <Field id={id} label={label} error={error} className={className}>
+      <div className={cx("input input-affix", error && "input-invalid")}>
+        <span className="text-muted flex-none text-[13px]">{prefix}</span>
+        <input
+          id={id}
+          name={name}
+          value={value}
+          onChange={(event) => onChange(applyMask(event.target, mask))}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={placeholder}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId(id) : undefined}
+          className="text-text min-w-0 flex-1 bg-transparent tabular-nums outline-none"
+        />
+      </div>
+    </Field>
+  );
+}
+
+/**
  * A bare string is both the value and the label; a pair separates them, for the
  * lists whose value is a stored code rather than the words on screen.
  */
@@ -219,6 +273,7 @@ export function ColorChoiceField({
   /** What a swatch is called, for the radio nobody can see the colour of. */
   readonly optionLabel: (choice: RampStep) => string;
 }) {
+  const t = useT();
   const custom = isHexColor(value) ? value : undefined;
   const field = name ?? id;
 
@@ -256,12 +311,12 @@ export function ColorChoiceField({
 
         <label
           className="icon-choice"
-          title={CUSTOM_COLOR_LABEL}
+          title={t(CUSTOM_COLOR_LABEL)}
           data-current={custom !== undefined}
         >
           <input
             type="color"
-            aria-label={custom ? `${CUSTOM_COLOR_LABEL}, ${custom}` : CUSTOM_COLOR_LABEL}
+            aria-label={custom ? `${t(CUSTOM_COLOR_LABEL)}, ${custom}` : t(CUSTOM_COLOR_LABEL)}
             value={custom ?? DEFAULT_CUSTOM_COLOR}
             // Opening the well is already choosing it: a browser fires no
             // change when the colour it opened on is the one that is kept.
@@ -282,17 +337,14 @@ export function ColorChoiceField({
 
       {custom ? <input type="hidden" name={field} value={custom} /> : null}
       {custom ? (
-        <p className="text-meta text-muted mt-1.5">
-          Your own colour, {custom.toUpperCase()} — it stays the same in light
-          and dark.
-        </p>
+        <p className="text-meta text-muted mt-1.5">{t("Your own colour, {custom} — it stays the same in light and dark.", { custom: custom.toUpperCase() })}</p>
       ) : null}
       {note ? <p className="text-meta text-muted mt-1.5">{note}</p> : null}
     </fieldset>
   );
 }
 
-/** A label-first switch row — the artboard's `.radio` used as a checkbox. */
+/** A label-first switch row: a checkbox drawn as `.switch` on the `.radio` row. */
 export function ToggleRow({
   id,
   label,
@@ -323,7 +375,7 @@ export function ToggleRow({
           onChange ? (event) => onChange(event.target.checked) : undefined
         }
       />
-      <span className="dot" />
+      <span className="switch" aria-hidden="true" />
     </>
   );
 

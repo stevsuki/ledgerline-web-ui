@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 
 import { AppScreen } from "@/components/shell/app-screen";
 import {
@@ -32,17 +31,20 @@ import {
   readText,
 } from "@/lib/search-params";
 import { cx } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
 
-export const metadata: Metadata = { title: PAGE_META.users.title };
+export const generateMetadata = titled(PAGE_META.users.title);
 
 const BASE_PATH = "/users";
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_130px_150px_110px_118px] items-center gap-3.5";
+  "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_130px_150px_110px_72px] items-center gap-3.5";
 
 /** The built-in role that may reach everything, so its tag carries the accent. */
 const ELEVATED_ROLE = "Admin";
 
 export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
+  const t = await getT();
   const params = await props.searchParams;
   const query = readText(params, "q");
   const sort = readSort(params, USER_SORT_COLUMNS);
@@ -62,9 +64,8 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
 
   return (
     <AppScreen
-      title={PAGE_META.users.title}
-      subtitle={PAGE_META.users.subtitle}
-      maxWidth={1240}
+      title={t(PAGE_META.users.title)}
+      subtitle={t(PAGE_META.users.subtitle)}
     >
       <UserEditorProvider roles={roles}>
         <ScreenStack>
@@ -78,23 +79,29 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
               <SearchInput
                 id="user-search"
                 name="q"
-                label="Search users"
-                placeholder="Search name or email"
+                label={t("Search users")}
+                placeholder={t("Search name or email")}
                 defaultValue={query}
                 className="min-w-[220px] flex-1"
               />
               <FilterSelect
                 id="user-filter-role"
                 name="role"
-                label="Role"
-                options={roleOptions}
+                label={t("Role")}
+                options={roleOptions.map((role) => ({
+                  value: role,
+                  label: role === ALL_ROLES ? t(role) : role,
+                }))}
                 value={readOption(params, "role", roleOptions)}
               />
               <FilterSelect
                 id="user-filter-status"
                 name="status"
-                label="Status"
-                options={USER_STATUS_OPTIONS}
+                label={t("Status")}
+                options={USER_STATUS_OPTIONS.map((status) => ({
+                  value: status,
+                  label: t(status),
+                }))}
                 value={readOption(params, "status", USER_STATUS_OPTIONS)}
               />
               <FilterSubmit />
@@ -105,34 +112,34 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
               <div className={cx("column-head-access", ROW_GRID)}>
                 <SortHeader
                   column="full_name"
-                  label="Full name"
+                  label={t("Full name")}
                   sort={sort}
                   basePath={BASE_PATH}
                   params={params}
                 />
                 <SortHeader
                   column="email"
-                  label="Email"
+                  label={t("Email")}
                   sort={sort}
                   basePath={BASE_PATH}
                   params={params}
                 />
                 <SortHeader
                   column="role"
-                  label="Role"
+                  label={t("Role")}
                   sort={sort}
                   basePath={BASE_PATH}
                   params={params}
                 />
                 <SortHeader
                   column="updated_at"
-                  label="Last updated"
+                  label={t("Last updated")}
                   sort={sort}
                   basePath={BASE_PATH}
                   params={params}
                 />
-                <span>Status</span>
-                <span className="text-right">Action</span>
+                <span>{t("Status")}</span>
+                <span className="text-right">{t("Action")}</span>
               </div>
 
               <ul>
@@ -177,9 +184,9 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
 
             {isEmpty && !error ? (
               <EmptyState
-                message="No users match this search."
+                message={t("No users match this search.")}
                 resetHref={BASE_PATH}
-                resetLabel="Clear filters"
+                resetLabel={t("Clear filters")}
               />
             ) : null}
 

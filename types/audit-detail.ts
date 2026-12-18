@@ -22,9 +22,16 @@ export type AuditMoney = {
   readonly currency: string;
 };
 
-export type SessionMethod = "password" | "oauth" | "biometric" | "invite";
+export type SessionMethod =
+  | "password"
+  | "oauth"
+  | "biometric"
+  | "invite"
+  | "two_factor"
+  | "recovery_code"
+  | "trusted_device";
 
-export type SessionFailedReason = "wrong_password" | "locked";
+export type SessionFailedReason = "wrong_password" | "locked" | "wrong_2fa_code";
 
 export type AuditRecordType =
   | "wallet"
@@ -32,11 +39,14 @@ export type AuditRecordType =
   | "role"
   | "budget"
   | "recurring"
-  | "institution";
+  | "institution"
+  | "shared_budget"
+  | "category"
+  | "transfer";
 
-export type AuditDataJob = "export" | "sync";
+export type AuditDataJob = "export" | "sync" | "import";
 
-export type AuditDataFormat = "CSV" | "PDF";
+export type AuditDataFormat = "CSV" | "PDF" | "Excel";
 
 export type AuditDetail =
   | {

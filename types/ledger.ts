@@ -38,35 +38,6 @@ export type Category = {
  */
 export type CategoryKind = "expense" | "income";
 
-export type WalletName =
-  | "BCA Payroll"
-  | "BCA Card"
-  | "GoPay"
-  | "Cash"
-  | "Wise USD";
-
-export type Transaction = {
-  readonly id: string;
-  /** ISO date, so the range filter is a real comparison rather than a stub. */
-  readonly date: string;
-  /** The artboard's long-form day heading, e.g. "Wednesday, 27 August". */
-  readonly day: string;
-  readonly name: string;
-  readonly note: string;
-  readonly category: CategoryKey;
-  readonly wallet: WalletName;
-  readonly walletIcon: IconKey;
-  /** Negative is money out. */
-  readonly amount: number;
-  /**
-   * What `amount` is denominated in. A row carries this rather than inheriting
-   * it from its wallet because a wallet can hold more than one — Wise is built
-   * that way — and because nothing here fetches a rate, so an amount that does
-   * not say what it is cannot be added to anything.
-   */
-  readonly currency: CurrencyCode;
-};
-
 /**
  * A total in one currency. Anywhere several rows are summed, the answer is a
  * list of these rather than a single number: with no exchange rate to hand,
@@ -78,29 +49,6 @@ export type MoneySum = {
   readonly amount: number;
 };
 
-/*
- * A budget is no longer a type here: its limit lives in `lib/data/budgets.ts`
- * and what it has spent is a question for the ledger, so nothing shared needs
- * to name the pair. The donut slice went the same way — `CategorySpend` in
- * `lib/data/ledger.ts` is the one shape a category total is carried in.
- */
-
-export type TransactionGroup = {
-  readonly day: string;
-  /** One net per currency the day carries — usually just the one. */
-  readonly net: readonly MoneySum[];
-  readonly items: readonly Transaction[];
-};
-
-/**
- * A ledger row as the transactions screen renders it, resolved from the API.
- *
- * Unlike `Transaction`, the category and wallet are the free-form names the
- * account actually holds, not the fixture's fixed keys — the transactions
- * screen reads them live, while the dashboard and the aggregates still read the
- * fixture through `Transaction`. Each carries its own resolved icon so the row
- * never has to reach back into a fixed lookup that a live name may not be in.
- */
 /**
  * A row as the add/edit sheet holds it: ids rather than names, and the figure
  * and the stamp already split into the fields that edit them.
@@ -116,17 +64,67 @@ export type TransactionDraft = {
   readonly type: CategoryKind;
   /** The magnitude as the amount field holds it: grouped, and never signed. */
   readonly amount: string;
-  /**
-   * What the row is denominated in. The sheet only types rupiah, but an entry
-   * that arrived in another currency keeps it: an edit to the note of a dollar
-   * row must not quietly redenominate the amount.
-   */
+  /** What `amount` is written in: the currency of the wallet it was filed against. */
   readonly currency: CurrencyCode;
   readonly name: string;
   readonly note: string;
-  /** The Jakarta day, and the Jakarta clock time on it. */
+  /** The Jakarta day, and the Jakarta clock time on it. Blank means now. */
   readonly date: string;
   readonly time: string;
+  /** The stamp those two were read from, so saving an edit keeps its seconds. */
+  readonly occurredAt: string;
+};
+
+/** A transfer as the same sheet holds it. */
+export type TransferDraft = {
+  readonly id: string;
+  readonly fromWalletId: string;
+  readonly toWalletId: string;
+  readonly amountOut: string;
+  /** Blank within one currency, where it is the same figure. */
+  readonly amountIn: string;
+  readonly note: string;
+  readonly date: string;
+  readonly time: string;
+  readonly occurredAt: string;
+};
+
+/** A row of the wallets screen's transfer list. */
+export type TransferItem = {
+  readonly id: string;
+  /** "BCA → GoPay" */
+  readonly route: string;
+  /** "12 Sep 2026 · Top up" */
+  readonly meta: string;
+  readonly amount: string;
+  /** What arrived, when the two wallets hold different currencies; otherwise "". */
+  readonly received: string;
+  readonly draft: TransferDraft;
+};
+
+/** A wallet as the sheet offers it: what it posts, and what it is kept in. */
+export type WalletChoice = {
+  readonly id: string;
+  readonly name: string;
+  readonly currency: CurrencyCode;
+};
+
+/** A category as the sheet offers it; it files only its own direction. */
+export type CategoryChoice = {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: CategoryKind;
+};
+
+/** An entry this account records again and again, one tap from being logged. */
+export type FrequentEntry = {
+  readonly id: string;
+  readonly name: string;
+  /** "− Rp25.000" */
+  readonly amount: string;
+  /** "Food & Drink · GoPay" */
+  readonly meta: string;
+  readonly draft: TransactionDraft;
 };
 
 export type LedgerItem = {
@@ -142,6 +140,8 @@ export type LedgerItem = {
   readonly currency: CurrencyCode;
   /** The same row, as the sheet would edit it. */
   readonly draft: TransactionDraft;
+  /** The same row as a template for a new one, dated now. */
+  readonly again: TransactionDraft;
 };
 
 /**
@@ -211,17 +211,14 @@ export type WalletCard = {
   readonly balance: string;
   readonly sub: string;
   readonly isNegative: boolean;
+  /** The colour its share of the summary bar wears; `null` outside that bar. */
+  readonly color: RampStep | null;
   /** What the edit slide-over opens with. */
   readonly draft: WalletDraft;
 };
 
 /** One wallet's share of the money held in a single currency. */
-export type WalletShare = {
-  readonly id: string;
-  readonly label: string;
-  readonly width: string;
-  readonly step: RampStep;
-};
+export type WalletShare = ShareItem & { readonly color: RampStep };
 
 /** A line under the split: card debt, or a balance held in another currency. */
 export type WalletSummaryRow = {
@@ -239,18 +236,6 @@ export type WalletSummary = {
   readonly rows: readonly WalletSummaryRow[];
 };
 
-export type Goal = {
-  readonly id: string;
-  readonly name: string;
-  readonly deadline: string;
-  readonly icon: IconKey;
-  readonly percent: string;
-  readonly saved: string;
-  readonly target: string;
-  readonly monthly: string;
-  readonly eta: string;
-};
-
 export type Insight = {
   readonly id: string;
   readonly kicker: string;
@@ -266,6 +251,9 @@ export type CategoryRank = {
   readonly value: string;
   readonly delta: string;
   readonly deltaTone: Tone;
+  /** Its spend against the largest on the list, as a width. */
+  readonly width: string;
+  readonly color: ColorKey;
 };
 
 export type TrendPoint = {
@@ -275,6 +263,27 @@ export type TrendPoint = {
 };
 
 export type TrendMode = "weekly" | "monthly";
+
+/** Six months of one figure, drawn small behind the month it ends in. */
+export type Sparkline = {
+  readonly line: string;
+  readonly area: string;
+  /** Where the last month landed, as percentages from the left and the top. */
+  readonly endX: number;
+  readonly endY: number;
+  readonly tone: Tone;
+};
+
+/** One part of a whole, named and priced: a wallet, a budget, a category. */
+export type ShareItem = {
+  readonly id: string;
+  readonly label: string;
+  /** "Rp1.200.000", or "" where only the share itself is known. */
+  readonly value: string;
+  readonly percent: string;
+  readonly width: string;
+  readonly color: ColorKey;
+};
 
 export type SummaryStat = {
   readonly id: string;
@@ -286,6 +295,10 @@ export type SummaryStat = {
   readonly delta: string;
   readonly deltaTone: Tone;
   readonly deltaNote: string;
+  /** Absent until there are two months to draw a line between. */
+  readonly spark?: Sparkline;
+  /** What the figure is made of, on the one card that totals other records. */
+  readonly split?: readonly ShareItem[];
 };
 
 /** The compact three/four-up stat strip used by five different screens. */
@@ -295,23 +308,6 @@ export type MiniStat = {
   readonly value: string;
   readonly tone: Tone;
   readonly note?: string;
-};
-
-export type SharedCategory = {
-  readonly id: string;
-  readonly label: string;
-  readonly spent: string;
-  readonly limit: string;
-  readonly width: string;
-  readonly tone: Tone;
-};
-
-export type SharedMember = {
-  readonly id: string;
-  readonly name: string;
-  readonly contribution: string;
-  readonly role: string;
-  readonly isOwner: boolean;
 };
 
 export type Bill = {

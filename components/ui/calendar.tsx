@@ -22,8 +22,13 @@ import {
   type RangePresetId,
 } from "@/lib/dates";
 import { cx } from "@/lib/tone";
+import { useT } from "@/lib/i18n/client";
 
-/** A two-ended date range grid. */
+/**
+ * The app's one date grid: two-ended for a filter's range, or one day for a
+ * form's date field. A single pick reports a range whose two ends agree, so
+ * the painting and keyboard code below serve both.
+ */
 
 /** Arrow keys walk the grid; the vertical pair is one week. */
 const DAY_STEP: Readonly<Record<string, number>> = {
@@ -46,6 +51,8 @@ type CalendarProps = {
   readonly min: string;
   readonly max: string;
   readonly labelledBy: string;
+  /** One day rather than a range: no presets, and a click is the whole pick. */
+  readonly single?: boolean;
 };
 
 export function Calendar({
@@ -55,7 +62,9 @@ export function Calendar({
   min,
   max,
   labelledBy,
+  single = false,
 }: CalendarProps) {
+  const t = useT();
   const anchor = parseIsoDate(value.from) ?? parseIsoDate(todayIso);
   const [month, setMonth] = useState(() => startOfMonth(anchor ?? new Date()));
   const [cursor, setCursor] = useState(() =>
@@ -129,6 +138,11 @@ export function Calendar({
   function selectDay(iso: string) {
     setCursor(iso);
 
+    if (single) {
+      onChange({ from: iso, to: iso });
+      return;
+    }
+
     if (pendingStart === null) {
       setPendingStart(iso);
       return;
@@ -156,25 +170,27 @@ export function Calendar({
 
   return (
     <div className="grid gap-3">
-      <div className="seg w-full">
-        {RANGE_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className="seg-opt flex-1"
-            aria-current={activePreset === preset.id}
-            onClick={() => applyPreset(preset.id)}
-          >
-            {preset.label}
-          </button>
-        ))}
-      </div>
+      {single ? null : (
+        <div className="seg w-full">
+          {RANGE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="seg-opt flex-1"
+              aria-current={activePreset === preset.id}
+              onClick={() => applyPreset(preset.id)}
+            >
+              {t(preset.label)}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex items-center justify-between">
         <button
           type="button"
           className="btn btn-secondary btn-icon size-8"
-          aria-label="Previous month"
+          aria-label={t("Previous month")}
           onClick={() => setMonth((current) => shiftMonth(current, -1))}
         >
           <Icon name="right" size={14} className="rotate-180" />
@@ -184,13 +200,13 @@ export function Calendar({
           aria-live="polite"
           className="text-row font-[family-name:var(--font-heading)] font-semibold"
         >
-          {monthLabel(month)}
+          {monthLabel(t, month)}
         </span>
 
         <button
           type="button"
           className="btn btn-secondary btn-icon size-8"
-          aria-label="Next month"
+          aria-label={t("Next month")}
           onClick={() => setMonth((current) => shiftMonth(current, 1))}
         >
           <Icon name="right" size={14} />
@@ -202,8 +218,8 @@ export function Calendar({
           <tr>
             {WEEKDAYS.map((weekday) => (
               <th key={weekday.key} scope="col" className="cal-head">
-                <abbr title={weekday.label} className="no-underline">
-                  {weekday.initial}
+                <abbr title={t(weekday.label)} className="no-underline">
+                  {t(weekday.label).charAt(0)}
                 </abbr>
               </th>
             ))}

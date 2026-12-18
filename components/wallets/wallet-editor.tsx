@@ -48,6 +48,8 @@ import type {
   WalletDraft,
   WalletKind,
 } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
+import type { Translate } from "@/lib/i18n/translate";
 
 /**
  * The wallet editor: one slide-over behind both the dashed "Add wallet" card and
@@ -75,13 +77,12 @@ const ADD_TITLE = "Add wallet";
 
 const NEGATIVE_NOTE = "Money owed on a card is written as a negative.";
 
-/** A wallet that does not exist yet: rupiah, counted in, nothing else filled in. */
-const BLANK_DRAFT: WalletDraft = {
+/** A wallet that does not exist yet: counted in, nothing else filled in. */
+const BLANK_DRAFT: Omit<WalletDraft, "currency"> = {
   id: "new",
   name: "",
   kind: "bank",
   icon: ICON_BY_KIND.bank,
-  currency: "IDR",
   reference: "",
   // Prefilled rather than blank: the field is required, and a new wallet that
   // holds nothing is the ordinary case, not one worth making someone type.
@@ -109,36 +110,40 @@ function useEditor(): EditorApi {
 }
 
 /** Unwound rather than nested, so each state reads at a glance. */
-function sheetSubtitle(draft: WalletDraft, isEdit: boolean): string {
+function sheetSubtitle(t: Translate, draft: WalletDraft, isEdit: boolean): string {
   if (!isEdit) {
-    return "Balances are entered by hand — nothing will refresh this one for you.";
+    return t("Balances are entered by hand — nothing will refresh this one for you.");
   }
-  return `Last updated ${draft.updatedSince}`;
+  return t("Last updated {updatedSince}", { updatedSince: draft.updatedSince });
 }
 
-function balanceNote(draft: WalletDraft, isEdit: boolean): string {
+function balanceNote(t: Translate, draft: WalletDraft, isEdit: boolean): string {
   if (!isEdit) {
-    return `${NEGATIVE_NOTE} The figure you type is where this wallet starts.`;
+    return t("{NEGATIVE_NOTE} The figure you type is where this wallet starts.", { NEGATIVE_NOTE: t(NEGATIVE_NOTE) });
   }
-  return `${NEGATIVE_NOTE} Saving stamps today, so the card stops reading ${draft.updatedSince}.`;
+  return t("{NEGATIVE_NOTE} Saving stamps today, so the card stops reading {updatedSince}.", { NEGATIVE_NOTE: t(NEGATIVE_NOTE), updatedSince: draft.updatedSince });
 }
 
-function saveLabel(isEdit: boolean, isPending: boolean): string {
+function saveLabel(t: Translate, isEdit: boolean, isPending: boolean): string {
   if (isPending) {
-    return "Saving…";
+    return t("Saving…");
   }
-  return isEdit ? "Save changes" : ADD_TITLE;
+  return isEdit ? t("Save changes") : t(ADD_TITLE);
 }
 
 export function WalletEditorProvider({
   children,
   kinds,
   currencies,
+  defaultCurrency,
 }: {
   readonly children: ReactNode;
   readonly kinds: readonly SelectChoice[];
   readonly currencies: readonly SelectChoice[];
+  /** What a new wallet opens on: the account's primary currency. */
+  readonly defaultCurrency: CurrencyCode;
 }) {
+  const t = useT();
   const { showToast } = useAppChrome();
   const [editing, setEditing] = useState<WalletCard | null>(null);
   const [isOpen, setOpen] = useState(false);
@@ -169,7 +174,7 @@ export function WalletEditorProvider({
   const api = useMemo(() => ({ open }), [open]);
 
   const isEdit = editing !== null;
-  const draft = editing?.draft ?? BLANK_DRAFT;
+  const draft = editing?.draft ?? { ...BLANK_DRAFT, currency: defaultCurrency };
   const isBusy = isSaving || isRemoving;
 
   // One action serves every card, so its state outlives the sheet that failed.
@@ -183,7 +188,7 @@ export function WalletEditorProvider({
    * the transition that is still carrying it.
    */
   function remove() {
-    if (!editing || !window.confirm(`Remove ${editing.name} from this workspace?`)) {
+    if (!editing || !window.confirm(t("Remove {name} from this workspace?", { name: editing.name }))) {
       return;
     }
 
@@ -195,7 +200,7 @@ export function WalletEditorProvider({
         return;
       }
       setOpen(false);
-      showToast(`${name} removed`);
+      showToast(t("{name} removed", { name }));
     });
   }
 
@@ -206,8 +211,8 @@ export function WalletEditorProvider({
       <SlideOver
         open={isOpen}
         onClose={close}
-        title={isEdit ? "Edit wallet" : ADD_TITLE}
-        subtitle={sheetSubtitle(draft, isEdit)}
+        title={isEdit ? t("Edit wallet") : t(ADD_TITLE)}
+        subtitle={sheetSubtitle(t, draft, isEdit)}
         footer={
           <>
             <button
@@ -216,11 +221,9 @@ export function WalletEditorProvider({
               disabled={isBusy}
               className="btn btn-primary flex-1"
             >
-              {saveLabel(isEdit, isSaving)}
+              {saveLabel(t, isEdit, isSaving)}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={close}>
-              Cancel
-            </button>
+            <button type="button" className="btn btn-secondary" onClick={close}>{t("Cancel")}</button>
             {isEdit ? (
               <button
                 type="button"
@@ -228,7 +231,7 @@ export function WalletEditorProvider({
                 className="btn btn-ghost text-expense ml-auto"
                 onClick={remove}
               >
-                {isRemoving ? "Removing…" : "Remove wallet"}
+                {isRemoving ? t("Removing…") : t("Remove wallet")}
               </button>
             ) : null}
           </>
@@ -270,6 +273,7 @@ function WalletFields({
   readonly kinds: readonly SelectChoice[];
   readonly currencies: readonly SelectChoice[];
 }) {
+  const t = useT();
   const [kind, setKind] = useState<WalletKind>(draft.kind);
   const [icon, setIcon] = useState<IconKey>(draft.icon);
   // An existing wallet already wears a decision; a new one is still following
@@ -305,9 +309,9 @@ function WalletFields({
       <TextField
         id="wallet-name"
         name={WALLET_FIELD.name}
-        label="Wallet name"
+        label={t("Wallet name")}
         defaultValue={draft.name}
-        placeholder="Jenius savings"
+        placeholder={t("Jenius savings")}
         minLength={WALLET_NAME_MIN_LENGTH}
         maxLength={WALLET_NAME_MAX_LENGTH}
         error={fieldErrors[WALLET_FIELD.name]}
@@ -318,7 +322,7 @@ function WalletFields({
         <SelectField
           id="wallet-kind"
           name={WALLET_FIELD.kind}
-          label="Type"
+          label={t("Type")}
           options={kinds}
           value={kind}
           onChange={changeKind}
@@ -326,7 +330,7 @@ function WalletFields({
         <SelectField
           id="wallet-currency"
           name={WALLET_FIELD.currency}
-          label="Currency"
+          label={t("Currency")}
           options={currencies}
           value={currency}
           onChange={setCurrency}
@@ -336,8 +340,8 @@ function WalletFields({
       <IconChoiceField
         id="wallet-icon"
         name={WALLET_FIELD.icon}
-        label="Icon"
-        note="Drawn on the wallet card, and beside it in the transaction list."
+        label={t("Icon")}
+        note={t("Drawn on the wallet card, and beside it in the transaction list.")}
         choices={walletIconChoices(icon)}
         value={icon}
         onChange={chooseIcon}
@@ -353,7 +357,7 @@ function WalletFields({
         <TextField
           id="wallet-balance"
           name={WALLET_FIELD.balance}
-          label={isEdit ? "Current balance" : "Opening balance"}
+          label={isEdit ? t("Current balance") : t("Opening balance")}
           defaultValue={draft.balance}
           placeholder="0"
           inputMode="numeric"
@@ -362,7 +366,7 @@ function WalletFields({
           required
         />
         <p className="text-meta text-muted mt-1.5">
-          {balanceNote(draft, isEdit)}
+          {balanceNote(t, draft, isEdit)}
         </p>
       </div>
 
@@ -373,7 +377,7 @@ function WalletFields({
       <ToggleRow
         id="wallet-in-total"
         name={WALLET_FIELD.includeInTotal}
-        label="Include in total balance"
+        label={t("Include in total balance")}
         defaultChecked={draft.includeInTotal}
       />
     </form>
@@ -394,16 +398,14 @@ function ReferenceField({
   readonly defaultValue: string;
   readonly error?: string;
 }) {
+  const t = useT();
   const hint = REFERENCE_HINT[kind];
 
   if (!hint) {
     return (
       <div className="inset p-3.5">
-        <p className="text-row">No reference to keep</p>
-        <p className="text-meta text-muted mt-1.5">
-          Cash has no account number behind it, so the card reads “{CASH_META}”
-          under the name.
-        </p>
+        <p className="text-row">{t("No reference to keep")}</p>
+        <p className="text-meta text-muted mt-1.5">{t("Cash has no account number behind it, so the card reads “{CASH_META}” under the name.", { CASH_META: t(CASH_META) })}</p>
       </div>
     );
   }
@@ -413,13 +415,13 @@ function ReferenceField({
       <TextField
         id="wallet-reference"
         name={WALLET_FIELD.reference}
-        label={hint.label}
+        label={t(hint.label)}
         defaultValue={defaultValue}
         placeholder={hint.placeholder}
         maxLength={REFERENCE_MAX_LENGTH}
         error={error}
       />
-      <p className="text-meta text-muted mt-1.5">{REFERENCE_NOTE}</p>
+      <p className="text-meta text-muted mt-1.5">{t(REFERENCE_NOTE)}</p>
     </div>
   );
 }
@@ -441,12 +443,13 @@ function CardFields({
   readonly currency: CurrencyCode;
   readonly fieldErrors: Readonly<Record<string, string>>;
 }) {
+  const t = useT();
   return (
     <FieldGrid>
       <TextField
         id="wallet-limit"
         name={WALLET_FIELD.creditLimit}
-        label="Credit limit"
+        label={t("Credit limit")}
         defaultValue={draft.creditLimit}
         placeholder="25.000.000"
         inputMode="numeric"
@@ -456,7 +459,7 @@ function CardFields({
       <TextField
         id="wallet-due"
         name={WALLET_FIELD.dueDay}
-        label="Statement day"
+        label={t("Statement day")}
         defaultValue={draft.dueDay}
         placeholder="18"
         inputMode="numeric"
@@ -470,29 +473,31 @@ function CardFields({
 
 /** The last cell of the wallet grid: the artboard's dashed card, as a button. */
 export function AddWalletCard() {
+  const t = useT();
   const { open } = useEditor();
 
   return (
     <button
       type="button"
       onClick={() => open(null)}
-      className="border-divider text-muted hover:border-accent hover:text-accent panel-pad flex min-h-[164px] w-full flex-col items-start justify-end gap-2.5 rounded-[var(--radius-panel)] border border-dashed text-left text-[13px] transition-colors"
+      className="add-tile min-h-[164px]"
     >
       <Icon name="plus" size={22} />
-      {ADD_TITLE}
+      {t(ADD_TITLE)}
     </button>
   );
 }
 
 /** The pencil on a wallet card. Icon-only, so it carries the wallet's name. */
 export function EditWalletButton({ wallet }: { readonly wallet: WalletCard }) {
+  const t = useT();
   const { open } = useEditor();
 
   return (
     <button
       type="button"
-      aria-label={`Edit ${wallet.name}`}
-      className="btn btn-secondary btn-icon text-muted hover:text-text size-[30px]"
+      aria-label={t("Edit {name}", { name: wallet.name })}
+      className="btn btn-icon btn-row"
       onClick={() => open(wallet)}
     >
       <Icon name="pencil" size={14} />

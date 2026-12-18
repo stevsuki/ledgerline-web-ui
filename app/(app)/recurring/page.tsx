@@ -1,17 +1,15 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 
 import {
-  NewRecurringForm,
+  AddRecurringButton,
   RecurringConfirmButton,
   RecurringEditButton,
   RecurringEditorProvider,
 } from "@/components/recurring/recurring-editor";
 import { AppScreen } from "@/components/shell/app-screen";
-import { ScreenStack, SplitGrid } from "@/components/ui/layout";
+import { ScreenStack } from "@/components/ui/layout";
 import { PaginationBar } from "@/components/ui/pagination-bar";
-import { Panel, PanelNotice, SectionPanel } from "@/components/ui/panel";
-import { IconTile } from "@/components/ui/primitives";
+import { Panel, PanelHeader, PanelNotice } from "@/components/ui/panel";
+import { IconTile, Tag } from "@/components/ui/primitives";
 import { StatRow } from "@/components/ui/stats";
 import {
   RECURRING_PAGE_SIZES,
@@ -21,15 +19,16 @@ import {
 import { PAGE_META } from "@/lib/nav";
 import { readPage, readSize } from "@/lib/search-params";
 import { BG_TONE, TEXT_TONE, cx } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
 
-export const metadata: Metadata = { title: PAGE_META.recurring.title };
+export const generateMetadata = titled(PAGE_META.recurring.title);
 
 const BASE_PATH = "/recurring";
-const WALLETS_PATH = "/wallets";
 
 /**
- * The list shares its row with the form, so it folds on the panel's own width
- * rather than the viewport's: narrow, only the item, its amount and its actions stay.
+ * The list folds on the panel's own width rather than the viewport's: narrow,
+ * only the item, its amount and its actions stay.
  */
 const ROW_GRID =
   "grid grid-cols-[minmax(0,1fr)_auto_66px] items-center gap-3 @2xl:grid-cols-[minmax(0,1fr)_96px_150px_110px_66px] @2xl:gap-3.5";
@@ -39,6 +38,7 @@ const WIDE_ONLY = "hidden @2xl:block";
 export default async function RecurringPage(
   props: Readonly<PageProps<"/recurring">>,
 ) {
+  const t = await getT();
   const params = await props.searchParams;
   const screen = await getRecurringScreen(
     readPage(params),
@@ -46,11 +46,12 @@ export default async function RecurringPage(
   );
 
   return (
-    <AppScreen title={PAGE_META.recurring.title} subtitle={screen.subtitle}>
+    <AppScreen title={t(PAGE_META.recurring.title)} subtitle={screen.subtitle}>
       <RecurringEditorProvider
         wallets={screen.wallets}
         categories={screen.categories}
         today={screen.today}
+        newDraft={screen.draft}
       >
         <ScreenStack>
           {screen.error ? (
@@ -61,58 +62,39 @@ export default async function RecurringPage(
             <StatRow stats={screen.stats} size="regular" />
           ) : null}
 
-          <SplitGrid ratio={1.5}>
-            <Panel className="@container">
-              <div className={cx("column-head", ROW_GRID)}>
-                <span>Item</span>
-                <span className={WIDE_ONLY}>Frequency</span>
-                <span className={WIDE_ONLY}>Next due</span>
-                <span className="text-right">Amount</span>
-                <span className="sr-only">Actions</span>
-              </div>
+          <Panel className="@container">
+            <PanelHeader
+              title={t("Scheduled")}
+              subtitle={t("Manual items wait for you to confirm; automatic ones record themselves.")}
+              action={<AddRecurringButton emptyNote={screen.emptyNote} />}
+            />
+            <div className={cx("column-head", ROW_GRID)}>
+              <span>{t("Item")}</span>
+              <span className={WIDE_ONLY}>{t("Frequency")}</span>
+              <span className={WIDE_ONLY}>{t("Next due")}</span>
+              <span className="text-right">{t("Amount")}</span>
+              <span className="sr-only">{t("Actions")}</span>
+            </div>
 
-              {screen.page.total === 0 && !screen.error ? (
-                <PanelNotice>Nothing is scheduled yet.</PanelNotice>
-              ) : null}
+            {screen.page.total === 0 && !screen.error ? (
+              <PanelNotice>{t("Nothing is scheduled yet.")}</PanelNotice>
+            ) : null}
 
-              <ul>
-                {screen.page.items.map((item) => (
-                  <RecurringListRow key={item.id} item={item} />
-                ))}
-              </ul>
+            <ul>
+              {screen.page.items.map((item) => (
+                <RecurringListRow key={item.id} item={item} />
+              ))}
+            </ul>
 
-              <PaginationBar
-                paged={screen.page}
-                basePath={BASE_PATH}
-                params={params}
-                unit="items"
-                sizes={RECURRING_PAGE_SIZES}
-                formId="recurring"
-              />
-            </Panel>
-
-            <SectionPanel
-              className="lg:sticky lg:top-[calc(var(--header-h)+24px)]"
-              title="New recurring item"
-              description="Nothing is recorded until you confirm each payment."
-            >
-              {screen.draft ? (
-                <NewRecurringForm
-                  key={screen.page.total}
-                  draft={screen.draft}
-                  wallets={screen.wallets}
-                  categories={screen.categories}
-                />
-              ) : (
-                <p className="text-muted text-note">
-                  {screen.emptyNote}{" "}
-                  <Link href={WALLETS_PATH} className="text-text underline">
-                    Open wallets
-                  </Link>
-                </p>
-              )}
-            </SectionPanel>
-          </SplitGrid>
+            <PaginationBar
+              paged={screen.page}
+              basePath={BASE_PATH}
+              params={params}
+              unit="items"
+              sizes={RECURRING_PAGE_SIZES}
+              formId="recurring"
+            />
+          </Panel>
         </ScreenStack>
       </RecurringEditorProvider>
     </AppScreen>
@@ -143,7 +125,8 @@ function DueMark({
   );
 }
 
-function RecurringListRow({ item }: { readonly item: RecurringRow }) {
+async function RecurringListRow({ item }: { readonly item: RecurringRow }) {
+  const t = await getT();
   const isPaused = item.dueState === "paused";
 
   return (
@@ -151,7 +134,10 @@ function RecurringListRow({ item }: { readonly item: RecurringRow }) {
       <div className="flex min-w-0 items-center gap-3">
         <IconTile name={item.icon} dense />
         <div className="min-w-0">
-          <p className="text-row truncate">{item.name}</p>
+          <p className="flex items-center gap-2">
+            <span className="text-row truncate">{item.name}</span>
+            {item.isAutomatic ? <Tag variant="outline">{t("Auto")}</Tag> : null}
+          </p>
           <p className="text-meta text-muted truncate">
             {item.wallet}
             <span className="@2xl:hidden">

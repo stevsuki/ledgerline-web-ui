@@ -11,6 +11,7 @@ export const BUDGET_FIELD = {
   id: "id",
   category: "category_id",
   limit: "monthly_limit",
+  currency: "currency",
   threshold: "alert_threshold_percent",
   /**
    * The threshold's escape hatch. The presets post `alert_threshold_percent`

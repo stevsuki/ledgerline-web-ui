@@ -15,6 +15,10 @@ import {
   type AuditOverview,
 } from "@/types/access";
 import type { MiniStat } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { plural } from "@/lib/i18n/plural";
+import { errorText } from "@/lib/auth/form-state";
 
 /** The audit log, live from `ledgerline-backend`. */
 
@@ -80,12 +84,13 @@ export function auditRetentionBounds(overview: AuditOverview | null): {
 }
 
 /** "1 address" / "3 addresses" — the note under the failed sign-ins card. */
-function addressNote(count: number): string {
-  const noun = count === 1 ? "address" : "addresses";
-  return `From ${count} ${noun}`;
+function addressNote(t: Translate, count: number): string {
+  return t("From {addresses}", {
+    addresses: plural(t, count, "address", "addresses"),
+  });
 }
 
-function auditStats(overview: AuditOverview | null): readonly MiniStat[] {
+function auditStats(t: Translate, overview: AuditOverview | null): readonly MiniStat[] {
   if (!overview) {
     return [];
   }
@@ -93,31 +98,31 @@ function auditStats(overview: AuditOverview | null): readonly MiniStat[] {
   return [
     {
       id: "events",
-      label: `Events, ${overview.windowDays} days`,
+      label: t("Events, {windowDays} days", { windowDays: overview.windowDays }),
       value: String(overview.events),
       tone: "text",
-      note: `Across ${overview.modules} modules`,
+      note: t("Across {modules} modules", { modules: overview.modules }),
     },
     {
       id: "sensitive",
-      label: "Sensitive",
+      label: t("Sensitive"),
       value: String(overview.sensitive),
       tone: "warn",
-      note: "Permission, export, delete",
+      note: t("Permission, export, delete"),
     },
     {
       id: "failed",
-      label: "Failed sign-ins",
+      label: t("Failed sign-ins"),
       value: String(overview.failedSignIns),
       tone: "expense",
-      note: addressNote(overview.failedSignInAddresses),
+      note: addressNote(t, overview.failedSignInAddresses),
     },
     {
       id: "retention",
-      label: "Retention",
-      value: `${overview.retentionDays} days`,
+      label: t("Retention"),
+      value: plural(t, overview.retentionDays, "day"),
       tone: "text",
-      note: "Then archived to cold storage",
+      note: t("Then archived to cold storage"),
     },
   ];
 }
@@ -125,6 +130,7 @@ function auditStats(overview: AuditOverview | null): readonly MiniStat[] {
 export async function getAuditLog(
   filters: AuditFilters,
 ): Promise<AuditResult> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
 
   const [listed, overviewResult, optionsResult] = await Promise.all([
@@ -150,11 +156,11 @@ export async function getAuditLog(
   if (!listed.ok) {
     return {
       page: pagedFromTotal<AuditEvent>([], 1, filters.size, 0),
-      stats: auditStats(overview),
+      stats: auditStats(t, overview),
       options,
       overview,
       isEmpty: true,
-      error: listed.error.message,
+      error: errorText(t, listed.error),
     };
   }
 
@@ -165,7 +171,7 @@ export async function getAuditLog(
       filters.size,
       listed.data.total,
     ),
-    stats: auditStats(overview),
+    stats: auditStats(t, overview),
     options,
     overview,
     isEmpty: listed.data.items.length === 0,

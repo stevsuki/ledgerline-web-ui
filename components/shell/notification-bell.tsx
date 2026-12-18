@@ -6,6 +6,7 @@ import { usePopover } from "@/components/shell/use-popover";
 import { Icon } from "@/components/ui/icon";
 import { TEXT_TONE, cx } from "@/lib/tone";
 import type { Reminder } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
 
 /** The header's reminder popover; the list itself is server data, passed in. */
 export function NotificationBell({
@@ -13,6 +14,7 @@ export function NotificationBell({
 }: {
   readonly reminders: readonly Reminder[];
 }) {
+  const t = useT();
   const { isOpen, toggle, close, containerRef, panelId } = usePopover();
 
   return (
@@ -20,16 +22,18 @@ export function NotificationBell({
       <button
         type="button"
         className="btn btn-secondary btn-icon relative"
-        aria-label={`Reminders, ${reminders.length} new`}
+        aria-label={t("Reminders, {count} to look at", { count: reminders.length })}
         aria-expanded={isOpen}
         aria-controls={panelId}
         onClick={toggle}
       >
         <Icon name="bell" size={17} />
-        <span
-          aria-hidden="true"
-          className="bg-accent absolute top-[5px] right-1.5 size-[7px]"
-        />
+        {reminders.length > 0 ? (
+          <span
+            aria-hidden="true"
+            className="bg-accent absolute top-[5px] right-1.5 size-[7px] rounded-full"
+          />
+        ) : null}
       </button>
 
       {isOpen ? (
@@ -38,11 +42,13 @@ export function NotificationBell({
           className="overlay-surface animate-rise absolute top-11 right-0 z-60 w-[min(330px,calc(100vw-2rem))]"
         >
           <div className="border-divider flex items-center justify-between border-b px-3.5 py-3">
-            <span className="font-[family-name:var(--font-heading)] text-[11px] font-semibold tracking-[0.1em] uppercase">
-              Reminders
-            </span>
-            <span className="tag tag-accent">{reminders.length} new</span>
+            <span className="font-[family-name:var(--font-heading)] text-[11px] font-semibold tracking-[0.1em] uppercase">{t("Reminders")}</span>
+            <span className="tag tag-accent">{reminders.length}</span>
           </div>
+
+          {reminders.length === 0 ? (
+            <p className="text-meta text-muted px-3.5 py-4">{t("Nothing needs you right now.")}</p>
+          ) : null}
 
           <ul>
             {reminders.map((reminder) => (
@@ -66,9 +72,7 @@ export function NotificationBell({
             href="/reminders"
             className="btn btn-ghost btn-block px-3.5 py-[11px]"
             onClick={close}
-          >
-            View all reminders
-          </Link>
+          >{t("View all reminders")}</Link>
         </div>
       ) : null}
     </div>

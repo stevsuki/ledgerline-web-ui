@@ -4,33 +4,8 @@ import type { ReactNode } from "react";
 
 import { useAppChrome } from "@/components/shell/app-chrome";
 import { Icon } from "@/components/ui/icon";
-import type { TransactionDraft } from "@/types/ledger";
-
-/** The artboard's demo actions all end in a confirmation toast rather than a mutation. */
-export function ActionButton({
-  message,
-  className,
-  children,
-  title,
-}: {
-  readonly message: string;
-  readonly className: string;
-  readonly children: ReactNode;
-  readonly title?: string;
-}) {
-  const { showToast } = useAppChrome();
-
-  return (
-    <button
-      type="button"
-      title={title}
-      className={className}
-      onClick={() => showToast(message)}
-    >
-      {children}
-    </button>
-  );
-}
+import type { TransactionDraft, TransferDraft } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
 
 /** Opens the shared add-transaction slide-over from anywhere in the app. */
 export function OpenTransactionButton({
@@ -66,16 +41,67 @@ export function EditTransactionButton({
   readonly draft: TransactionDraft;
   readonly name: string;
 }) {
+  const t = useT();
   const { openTransaction } = useAppChrome();
 
   return (
     <button
       type="button"
-      aria-label={`Edit ${name}`}
-      className="btn btn-secondary btn-icon text-muted hover:text-text size-[30px]"
+      aria-label={t("Edit {name}", { name })}
+      className="btn btn-icon btn-row"
       onClick={() => openTransaction(draft)}
     >
       <Icon name="pencil" size={14} />
+    </button>
+  );
+}
+
+/** Opens the sheet on a copy of a row, dated now: the coffee bought every day. */
+export function LogAgainButton({
+  draft,
+  name,
+}: {
+  readonly draft: TransactionDraft;
+  readonly name: string;
+}) {
+  const t = useT();
+  const { openTransaction } = useAppChrome();
+
+  return (
+    <button
+      type="button"
+      aria-label={t("Log {name} again", { name })}
+      title={t("Log again")}
+      className="btn btn-icon btn-row"
+      onClick={() => openTransaction(draft)}
+    >
+      <Icon name="repeat" size={14} />
+    </button>
+  );
+}
+
+/** Opens the sheet on a transfer: a blank one, or the one handed in. */
+export function TransferButton({
+  draft,
+  className,
+  children,
+  label,
+}: {
+  readonly draft?: TransferDraft;
+  readonly className: string;
+  readonly children: ReactNode;
+  readonly label?: string;
+}) {
+  const { openTransfer } = useAppChrome();
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={label}
+      onClick={() => openTransfer(draft)}
+    >
+      {children}
     </button>
   );
 }

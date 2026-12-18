@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 
 import { AuditExportPopover } from "@/components/audit/export-popover";
 import { AppScreen } from "@/components/shell/app-screen";
@@ -38,8 +37,12 @@ import {
 import { BG_TONE, cx } from "@/lib/tone";
 import type { AuditOptions, AuditSeverity } from "@/types/access";
 import type { Tone } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
+import { translateLabels } from "@/lib/i18n/translate";
 
-export const metadata: Metadata = { title: PAGE_META.audit.title };
+export const generateMetadata = titled(PAGE_META.audit.title);
 
 const BASE_PATH = "/audit";
 
@@ -63,9 +66,12 @@ const ALL_STATUSES: FilterOption = { value: NO_FILTER, label: "All outcomes" };
 const ALL_SEVERITIES: FilterOption = { value: NO_FILTER, label: "All events" };
 
 /** An actor's role rides along in the label, as it does in the artboard's rows. */
-function actorOptions(options: AuditOptions): readonly FilterOption[] {
+function actorOptions(
+  t: Translate,
+  options: AuditOptions,
+): readonly FilterOption[] {
   return [
-    ALL_ACTORS,
+    { ...ALL_ACTORS, label: t(ALL_ACTORS.label) },
     ...options.actors.map((actor) => ({
       value: actor.value,
       label: actor.role ? `${actor.label} · ${actor.role}` : actor.label,
@@ -74,10 +80,11 @@ function actorOptions(options: AuditOptions): readonly FilterOption[] {
 }
 
 function withAll(
+  t: Translate,
   all: FilterOption,
   options: readonly FilterOption[],
 ): readonly FilterOption[] {
-  return [all, ...options];
+  return translateLabels(t, [all, ...options]);
 }
 
 function labelOf(
@@ -91,7 +98,7 @@ function labelOf(
 }
 
 /** The active filters in words, for the export popover's scope block. */
-function describeScope(
+function describeScope(t: Translate, 
   query: string,
   actorId: string,
   moduleCode: string,
@@ -102,15 +109,16 @@ function describeScope(
   const parts = [
     query && `“${query}”`,
     labelOf(options.actors, actorId),
-    labelOf(options.modules, moduleCode),
-    labelOf(options.statuses, status),
-    labelOf(options.severities, severity),
+    labelOf(translateLabels(t, options.modules), moduleCode),
+    labelOf(translateLabels(t, options.statuses), status),
+    labelOf(translateLabels(t, options.severities), severity),
   ].filter((part): part is string => Boolean(part));
 
-  return parts.length > 0 ? parts.join(" · ") : "None";
+  return parts.length > 0 ? parts.join(" · ") : t("None");
 }
 
 export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
+  const t = await getT();
   const params = await props.searchParams;
   const query = readText(params, "q");
   const moduleCode = readOption(params, "module", AUDIT_MODULE_VALUES);
@@ -141,16 +149,15 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
 
   return (
     <AppScreen
-      title={PAGE_META.audit.title}
-      subtitle={PAGE_META.audit.subtitle}
-      maxWidth={1240}
+      title={t(PAGE_META.audit.title)}
+      subtitle={t(PAGE_META.audit.subtitle)}
     >
       <ScreenStack>
         <StatRow stats={stats} size="large" />
 
         <Panel>
           {/* The export control is not a filter, so it sits beside the form rather than inside it. */}
-          <div className="panel-head flex flex-wrap items-center gap-2.5">
+          <div className="panel-head relative flex flex-wrap items-center gap-2.5">
             <FilterForm
               action={BASE_PATH}
               className="flex flex-1 flex-wrap items-center gap-2.5"
@@ -158,8 +165,8 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
               <SearchInput
                 id="audit-search"
                 name="q"
-                label="Search the audit log"
-                placeholder="Search actor, action or detail"
+                label={t("Search the audit log")}
+                placeholder={t("Search actor, action or detail")}
                 defaultValue={query}
                 className="min-w-[170px] flex-[2]"
               />
@@ -171,38 +178,38 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
                 todayIso={max}
                 min={min}
                 max={max}
-                label="Filter by date range"
+                label={t("Filter by date range")}
                 className="min-w-[118px]"
               />
               <FilterSelect
                 id="audit-filter-actor"
                 name="actor"
-                label="Actor"
-                options={actorOptions(options)}
+                label={t("Actor")}
+                options={actorOptions(t, options)}
                 value={actorId}
                 className={SELECT_CLASS}
               />
               <FilterSelect
                 id="audit-filter-module"
                 name="module"
-                label="Module"
-                options={withAll(ALL_MODULES, options.modules)}
+                label={t("Module")}
+                options={withAll(t, ALL_MODULES, options.modules)}
                 value={moduleCode}
                 className={SELECT_CLASS}
               />
               <FilterSelect
                 id="audit-filter-status"
                 name="status"
-                label="Outcome"
-                options={withAll(ALL_STATUSES, options.statuses)}
+                label={t("Outcome")}
+                options={withAll(t, ALL_STATUSES, options.statuses)}
                 value={status}
                 className={SELECT_CLASS}
               />
               <FilterSelect
                 id="audit-filter-severity"
                 name="severity"
-                label="Severity"
-                options={withAll(ALL_SEVERITIES, options.severities)}
+                label={t("Severity")}
+                options={withAll(t, ALL_SEVERITIES, options.severities)}
                 value={severity}
                 className={SELECT_CLASS}
               />
@@ -218,7 +225,7 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
               todayIso={max}
               min={min}
               max={max}
-              scopeSummary={describeScope(
+              scopeSummary={describeScope(t, 
                 query,
                 actorId,
                 moduleCode,
@@ -232,11 +239,11 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
 
           <TableScroll minWidth={940}>
             <div className={cx("column-head-access", ROW_GRID)}>
-              <span>Timestamp</span>
-              <span>Actor</span>
-              <span>Action</span>
-              <span>Detail</span>
-              <span>IP address</span>
+              <span>{t("Timestamp")}</span>
+              <span>{t("Actor")}</span>
+              <span>{t("Action")}</span>
+              <span>{t("Detail")}</span>
+              <span>{t("IP address")}</span>
             </div>
 
             <ul>
@@ -272,14 +279,14 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
                       )}
                     />
                     <span className="text-note truncate">
-                      {describeAction(event.action, event.status)}
+                      {describeAction(t, event.action, event.status)}
                     </span>
                   </div>
 
                   <div className="min-w-0">
                     <p className="text-note truncate">{event.detail}</p>
                     <p className="text-meta text-muted truncate">
-                      {labelModule(event.module)}
+                      {t(labelModule(event.module))}
                     </p>
                   </div>
 
@@ -293,9 +300,9 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
 
           {isEmpty ? (
             <EmptyState
-              message={error || "No events match these filters."}
+              message={error || t("No events match these filters.")}
               resetHref={BASE_PATH}
-              resetLabel={error ? "Try again" : "Clear them"}
+              resetLabel={error ? t("Try again") : t("Clear them")}
             />
           ) : null}
 

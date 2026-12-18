@@ -9,6 +9,8 @@ import {
   type RawSearchParams,
 } from "@/lib/search-params";
 import { cx } from "@/lib/tone";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
 
 /** A column head that sorts. Ordering is the backend's job. */
 
@@ -21,14 +23,14 @@ function nextSort(column: string, current: string): string | undefined {
   return isDescending(current) ? undefined : `${DESC_PREFIX}${column}`;
 }
 
-function hint(isActive: boolean, isDesc: boolean): string {
+function hint(t: Translate, isActive: boolean, isDesc: boolean): string {
   if (!isActive) {
-    return "sort ascending";
+    return t("sort ascending");
   }
-  return isDesc ? "clear sorting" : "sort descending";
+  return isDesc ? t("clear sorting") : t("sort descending");
 }
 
-export function SortHeader({
+export async function SortHeader({
   column,
   label,
   sort,
@@ -44,13 +46,14 @@ export function SortHeader({
   readonly params: RawSearchParams;
   readonly align?: "start" | "end";
 }) {
+  const t = await getT();
   const isActive = sortColumn(sort) === column;
   const isDesc = isActive && isDescending(sort);
 
   return (
     <Link
       href={buildHref(basePath, params, { sort: nextSort(column, sort) })}
-      aria-label={`${label} — ${hint(isActive, isDesc)}`}
+      aria-label={`${label} — ${hint(t, isActive, isDesc)}`}
       className={cx(
         "hover:text-text focus-visible:text-text inline-flex items-center gap-1 transition-colors",
         align === "end" && "justify-end",

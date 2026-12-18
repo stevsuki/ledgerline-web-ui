@@ -1,47 +1,63 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 
 import { FormBanner } from "@/components/auth/form-feedback";
-import { useAppChrome } from "@/components/shell/app-chrome";
-import { Icon } from "@/components/ui/icon";
+import {
+  useAppChrome,
+  type LedgerSheetTarget,
+} from "@/components/shell/app-chrome";
+import { EntryFields } from "@/components/transactions/entry-fields";
+import { TransferFields } from "@/components/transactions/transfer-fields";
 import { SlideOver } from "@/components/ui/slide-over";
-import { IDLE_AUTH_STATE, type AuthFormState } from "@/lib/auth/form-state";
-import { CATEGORY_NAME_MAX_LENGTH } from "@/lib/category-fields";
-import { createCategoryInlineAction } from "@/lib/categories/actions";
-import { formatDayHeading } from "@/lib/dates";
-import { maskFigure } from "@/lib/format";
-import { applyMask } from "@/lib/input-mask";
+import { useFormSave } from "@/components/ui/use-form-save";
+import { formatDayHeading, isoDayOf } from "@/lib/dates";
 import {
   deleteTransactionAction,
   saveTransactionAction,
 } from "@/lib/transactions/actions";
-import { cx } from "@/lib/tone";
-import type { TransactionDraft } from "@/types/ledger";
+import { deleteTransferAction, saveTransferAction } from "@/lib/transfers/actions";
+import type {
+  CategoryChoice,
+  CategoryKind,
+  FrequentEntry,
+  TransactionDraft,
+  TransferDraft,
+  WalletChoice,
+} from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { useT } from "@/lib/i18n/client";
 
-const QUICK_AMOUNTS = ["25.000", "62.000", "150.000", "425.000"] as const;
+/** The one sheet that records and corrects: money in, money out, money moved. */
 
-type TransactionKind = "expense" | "income";
+type SheetMode = CategoryKind | "transfer";
 
-/** A category or wallet as the sheet posts it: the id it sends, the name shown. */
-type Option = { readonly id: string; readonly name: string };
+const MODES: readonly { readonly value: SheetMode; readonly label: string }[] = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+];
 
-/** A category carries its direction, because only the matching half is offered. */
-type CategoryOption = Option & { readonly kind: TransactionKind };
+/** What the sheet calls the record it is open on. */
+const ENTRY_WORDS = {
+  add: "Add transaction",
+  edit: "Edit transaction",
+  save: "Save transaction",
+  remove: "Remove entry",
+} as const;
 
-/** The first category that can carry this direction, or "" when none can. */
-function firstCategoryOf(
-  categories: readonly CategoryOption[],
-  kind: TransactionKind,
-): string {
-  return categories.find((option) => option.kind === kind)?.id ?? "";
-}
+const TRANSFER_WORDS = {
+  add: "Add transfer",
+  edit: "Edit transfer",
+  save: "Save transfer",
+  remove: "Remove transfer",
+} as const;
 
-const NO_ERRORS: Readonly<Record<string, string>> = {};
+/** A transfer needs somewhere to leave and somewhere to arrive. */
+const MIN_TRANSFER_WALLETS = 2;
 
-/** What the sheet opens on when it is adding rather than correcting. */
-const BLANK_DRAFT: TransactionDraft = {
+const BLANK_ENTRY: TransactionDraft = {
   id: "",
   categoryId: "",
   walletId: "",
@@ -52,184 +68,192 @@ const BLANK_DRAFT: TransactionDraft = {
   note: "",
   date: "",
   time: "",
+  occurredAt: "",
 };
 
-/**
- * How full the budget for this category is, or "" when none is measured against
- * it. The categories are the account's own and the budgets are still a fixture,
- * so a case-insensitive match on the name is what carries the ones that line up.
- */
-function budgetWidthFor(
-  budgetWidths: Readonly<Record<string, string>>,
-  category: string,
-): string {
-  const exact = budgetWidths[category];
-  if (exact) {
-    return exact;
-  }
+const BLANK_TRANSFER: TransferDraft = {
+  id: "",
+  fromWalletId: "",
+  toWalletId: "",
+  amountOut: "",
+  amountIn: "",
+  note: "",
+  date: "",
+  time: "",
+  occurredAt: "",
+};
 
-  const wanted = category.toLowerCase();
-  const found = Object.entries(budgetWidths).find(
-    ([label]) => label.toLowerCase() === wanted,
-  );
-  return found?.[1] ?? "";
-}
-
-/** What the impact line says: money in, or spending measured against a limit. */
-function impactOf(
-  kind: TransactionKind,
-  category: string,
-  budgetWidths: Readonly<Record<string, string>>,
-): string {
-  if (kind === "income") {
-    return "Counts as money in for the month this date falls in.";
-  }
-
-  const width = budgetWidthFor(budgetWidths, category);
-  if (width === "") {
-    return `Counts against ${category}. No budget is measured against it yet.`;
-  }
-  return `Counts against ${category} — that budget sits at ${width} of its limit.`;
-}
-
-function saveLabel(isEdit: boolean, isPending: boolean): string {
-  if (isPending) {
-    return "Saving…";
-  }
-  return isEdit ? "Save changes" : "Save transaction";
-}
-
-/** The add sheet is dated today; an edit is dated whatever it is correcting. */
-function sheetSubtitle(draft: TransactionDraft, today: string): string {
-  return draft.id === "" ? today : `Recorded ${formatDayHeading(draft.date)}`;
-}
-
-export function TransactionSlideOver({
-  categories,
-  wallets,
-  budgetWidths,
-  today,
-  todayIso,
-}: {
-  readonly categories: readonly CategoryOption[];
-  readonly wallets: readonly Option[];
+type SheetProps = {
+  readonly categories: readonly CategoryChoice[];
+  readonly wallets: readonly WalletChoice[];
+  /** What this account logs again and again, offered on a blank form. */
+  readonly frequent: readonly FrequentEntry[];
   /** Category name → how full that budget is, for the impact line. */
   readonly budgetWidths: Readonly<Record<string, string>>;
-  readonly today: string;
-  /** Today as an ISO day, for the date field's default. */
-  readonly todayIso: string;
-}) {
-  const { isTransactionOpen, closeTransaction, editingTransaction, showToast } =
-    useAppChrome();
+};
+
+/** Mounted per opening, so nothing typed or refused last time is still in it. */
+export function TransactionSlideOver(props: SheetProps) {
+  const { sheet } = useAppChrome();
+  if (!sheet) {
+    return null;
+  }
+  return props.wallets.length === 0 ? (
+    <NoWalletSheet />
+  ) : (
+    <LedgerSheet target={sheet} {...props} />
+  );
+}
+
+/**
+ * Nothing can be recorded without somewhere to record it against, and an empty
+ * wallet select is a dead end that explains none of that. The sheet still opens
+ * — the answer is one step away, so it is offered here.
+ */
+function NoWalletSheet() {
+  const t = useT();
+  const { closeSheet } = useAppChrome();
+
+  return (
+    <SlideOver
+      open
+      onClose={closeSheet}
+      title={t("Add transaction")}
+      subtitle={t("One thing first")}
+      footer={
+        <>
+          <Link
+            data-autofocus
+            href="/wallets"
+            className="btn btn-primary flex-1"
+            onClick={closeSheet}
+          >{t("Create a wallet")}</Link>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={closeSheet}
+          >{t("Cancel")}</button>
+        </>
+      }
+    >
+      <p className="text-muted text-[13px]">{t("Every transaction is paid out of a wallet, and this workspace has none yet. Add one — cash, a bank account, an e-wallet — and this sheet is ready to use.")}</p>
+    </SlideOver>
+  );
+}
+
+function openingMode(target: LedgerSheetTarget): SheetMode {
+  return target.kind === "transfer" ? "transfer" : (target.draft?.type ?? "expense");
+}
+
+function saveLabel(t: Translate, isEdit: boolean, isPending: boolean, save: string): string {
+  if (isPending) {
+    return t("Saving…");
+  }
+  return isEdit ? t("Save changes") : t(save);
+}
+
+/** What the confirm dialog calls the record it is about to remove. */
+function removalLabel(t: Translate, target: LedgerSheetTarget): string {
+  return target.kind === "entry" && target.draft?.name
+    ? target.draft.name
+    : t(target.kind === "transfer" ? "this transfer" : "this transaction");
+}
+
+function LedgerSheet({
+  target,
+  categories,
+  wallets,
+  frequent,
+  budgetWidths,
+}: SheetProps & { readonly target: LedgerSheetTarget }) {
+  const t = useT();
+  const { closeSheet, showToast } = useAppChrome();
   const formId = useId();
+  const [openedAt] = useState(() => new Date().toISOString());
+  const [mode, setMode] = useState<SheetMode>(() => openingMode(target));
+  const [entry, setEntry] = useState<TransactionDraft>(
+    target.kind === "entry" ? (target.draft ?? BLANK_ENTRY) : BLANK_ENTRY,
+  );
+  const [pickedId, setPickedId] = useState("");
   const [removeError, setRemoveError] = useState("");
   const [isRemoving, startRemoving] = useTransition();
 
-  const [state, formAction, isSaving] = useActionState(
-    async (previousState: AuthFormState, formData: FormData) => {
-      const next = await saveTransactionAction(previousState, formData);
-      if (next.notice) {
-        closeTransaction();
-        showToast(next.notice);
-      }
-      return next;
+  const isTransfer = mode === "transfer";
+  const words = isTransfer ? TRANSFER_WORDS : ENTRY_WORDS;
+  const recordId = target.draft?.id ?? "";
+  const isEdit = recordId !== "";
+
+  const { state, isSaving, submit, clear } = useFormSave(
+    isTransfer ? saveTransferAction : saveTransactionAction,
+    (notice) => {
+      closeSheet();
+      showToast(notice);
     },
-    IDLE_AUTH_STATE,
   );
-
-  const draft = editingTransaction ?? BLANK_DRAFT;
-  const isEdit = draft.id !== "";
   const isBusy = isSaving || isRemoving;
+  const lacksSecondWallet = isTransfer && wallets.length < MIN_TRANSFER_WALLETS;
 
-  // One action serves every row, so its state outlives the sheet that failed.
-  // A rejected save on one entry must not greet the next one opened, which is
-  // what the id echoed back in `values` settles.
-  const isCurrent = (state.values.id ?? "") === draft.id;
+  function chooseMode(next: SheetMode) {
+    setMode(next);
+    clear();
+  }
 
-  /**
-   * The sheet stays open until the delete answers: closing first would unmount
-   * the transition that is still carrying it.
-   */
+  function logAgain(choice: FrequentEntry) {
+    setEntry(choice.draft);
+    setPickedId(choice.id);
+    chooseMode(choice.draft.type);
+  }
+
+  /** The sheet stays open until the delete answers, so a refusal has somewhere to show. */
   function remove() {
-    const label = draft.name || "this transaction";
-    if (!window.confirm(`Remove ${label} from this ledger?`)) {
+    if (!window.confirm(t("Remove {target} from this ledger?", { target: removalLabel(t, target) }))) {
       return;
     }
 
     startRemoving(async () => {
-      const error = await deleteTransactionAction(draft.id);
+      const error = isTransfer
+        ? await deleteTransferAction(recordId)
+        : await deleteTransactionAction(recordId);
       if (error) {
         setRemoveError(error);
         return;
       }
-      closeTransaction();
-      showToast("Transaction removed");
+      closeSheet();
+      showToast(isTransfer ? t("Transfer removed") : t("Transaction removed"));
     });
   }
 
-  // Nothing can be recorded without somewhere to record it against, and an
-  // empty wallet select is a dead end that explains none of that. The sheet
-  // still opens — the answer is one step away, so it is offered here rather
-  // than left for the reader to find.
-  if (wallets.length === 0) {
-    return (
-      <SlideOver
-        open={isTransactionOpen}
-        onClose={closeTransaction}
-        title="Add transaction"
-        subtitle="One thing first"
-        footer={
-          <>
-            <Link
-              data-autofocus
-              href="/wallets"
-              className="btn btn-primary flex-1"
-              onClick={closeTransaction}
-            >
-              Create a wallet
-            </Link>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={closeTransaction}
-            >
-              Cancel
-            </button>
-          </>
-        }
-      >
-        <p className="text-muted text-[13px]">
-          Every transaction is paid out of a wallet, and this workspace has none
-          yet. Add one — cash, a bank account, an e-wallet — and this sheet is
-          ready to use.
-        </p>
-      </SlideOver>
-    );
-  }
+  const recordedOn = target.draft?.date || isoDayOf(openedAt);
+  const bannerError = removeError || state.error;
+  // A correction stays what it is: an entry has a category and a transfer has a
+  // second wallet, so neither can simply become the other.
+  const modes = isEdit ? MODES.filter((option) => option.value !== "transfer") : MODES;
 
   return (
     <SlideOver
-      open={isTransactionOpen}
-      onClose={closeTransaction}
-      title={isEdit ? "Edit transaction" : "Add transaction"}
-      subtitle={sheetSubtitle(draft, today)}
+      open
+      onClose={closeSheet}
+      title={t(isEdit ? words.edit : words.add)}
+      subtitle={
+        isEdit
+          ? t("Recorded {day}", { day: formatDayHeading(t, recordedOn) })
+          : formatDayHeading(t, recordedOn)
+      }
       footer={
         <>
           <button
             type="submit"
             form={formId}
-            disabled={isBusy}
+            disabled={isBusy || lacksSecondWallet}
             className="btn btn-primary flex-1"
           >
-            {saveLabel(isEdit, isSaving)}
+            {saveLabel(t, isEdit, isSaving, words.save)}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={closeTransaction}
-          >
-            Cancel
-          </button>
+            onClick={closeSheet}
+          >{t("Cancel")}</button>
           {isEdit ? (
             <button
               type="button"
@@ -237,354 +261,103 @@ export function TransactionSlideOver({
               className="btn btn-ghost text-expense ml-auto"
               onClick={remove}
             >
-              {isRemoving ? "Removing…" : "Remove entry"}
+              {isRemoving ? t("Removing…") : t(words.remove)}
             </button>
           ) : null}
         </>
       }
     >
-      {/* Keyed on the entry so the fields reset between rows, and each time the
-          sheet reopens on a blank one. */}
-      <TransactionFields
-        key={`${draft.id}-${String(isTransactionOpen)}`}
-        formId={formId}
-        formAction={formAction}
-        fieldErrors={isCurrent ? state.fieldErrors : NO_ERRORS}
-        bannerError={removeError || (isCurrent ? state.error : "")}
-        draft={draft}
-        categories={categories}
-        wallets={wallets}
-        budgetWidths={budgetWidths}
-        todayIso={todayIso}
-      />
+      {bannerError ? <FormBanner tone="error" message={bannerError} /> : null}
+
+      {isEdit && isTransfer ? null : (
+        <div className="seg w-full" role="group" aria-label={t("Transaction type")}>
+          {modes.map((option) => (
+            <label key={option.value} className="seg-opt flex-1 justify-center">
+              <input
+                type="radio"
+                name="tx-kind"
+                value={option.value}
+                checked={mode === option.value}
+                onChange={() => chooseMode(option.value)}
+              />
+              {t(option.label)}
+            </label>
+          ))}
+        </div>
+      )}
+
+      {target.draft === null && !isTransfer && frequent.length > 0 ? (
+        <FrequentEntries
+          entries={frequent}
+          pickedId={pickedId}
+          onPick={logAgain}
+        />
+      ) : null}
+
+      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+        {lacksSecondWallet ? (
+          <p className="text-muted text-[13px]">{t("A transfer runs between two wallets, and there is only one so far.")}{" "}
+            <Link href="/wallets" className="text-accent" onClick={closeSheet}>{t("Add another")}</Link>{" "}{t("to move money between them.")}</p>
+        ) : null}
+
+        {isTransfer && !lacksSecondWallet ? (
+          <TransferFields
+            draft={target.kind === "transfer" ? (target.draft ?? BLANK_TRANSFER) : BLANK_TRANSFER}
+            openedAt={openedAt}
+            fieldErrors={state.fieldErrors}
+            wallets={wallets}
+          />
+        ) : null}
+
+        {mode === "transfer" ? null : (
+          // Keyed on the shortcut, so picking one refills every field.
+          <EntryFields
+            key={pickedId}
+            kind={mode}
+            draft={entry}
+            openedAt={openedAt}
+            fieldErrors={state.fieldErrors}
+            categories={categories}
+            wallets={wallets}
+            budgetWidths={budgetWidths}
+          />
+        )}
+      </form>
     </SlideOver>
   );
 }
 
-function TransactionFields({
-  formId,
-  formAction,
-  fieldErrors,
-  bannerError,
-  draft,
-  categories,
-  wallets,
-  budgetWidths,
-  todayIso,
+/** The entries this account keeps making, each one tap from a filled-in form. */
+function FrequentEntries({
+  entries,
+  pickedId,
+  onPick,
 }: {
-  readonly formId: string;
-  readonly formAction: (formData: FormData) => void;
-  readonly fieldErrors: Readonly<Record<string, string>>;
-  readonly bannerError: string;
-  readonly draft: TransactionDraft;
-  readonly categories: readonly CategoryOption[];
-  readonly wallets: readonly Option[];
-  readonly budgetWidths: Readonly<Record<string, string>>;
-  readonly todayIso: string;
+  readonly entries: readonly FrequentEntry[];
+  readonly pickedId: string;
+  readonly onPick: (entry: FrequentEntry) => void;
 }) {
-  const [kind, setKind] = useState<TransactionKind>(draft.type);
-  const [amount, setAmount] = useState(draft.amount);
-  const [walletId, setWalletId] = useState(
-    draft.walletId || (wallets[0]?.id ?? ""),
-  );
-
-  // A category named here is committed before the transaction is, so it exists
-  // whatever happens next. It is held locally as well because the select is fed
-  // from the layout, which re-reads on its own schedule — this way the new one
-  // is selectable the instant it is made.
-  const [minted, setMinted] = useState<readonly CategoryOption[]>([]);
-  const [isNaming, setNaming] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [nameError, setNameError] = useState("");
-  const [isMinting, startMinting] = useTransition();
-
-  const known = [
-    ...categories,
-    ...minted.filter((row) => !categories.some((option) => option.id === row.id)),
-  ];
-
-  const [categoryId, setCategoryId] = useState(
-    draft.categoryId || firstCategoryOf(known, draft.type),
-  );
-
-  // The select only holds the half that can carry this direction, so switching
-  // direction has to move the selection with it rather than leave it pointing
-  // at a category the backend would refuse.
-  const offered = known.filter((option) => option.kind === kind);
-  function selectKind(next: TransactionKind) {
-    setKind(next);
-    setCategoryId(firstCategoryOf(known, next));
-  }
-
-  function mintCategory() {
-    if (newName.trim() === "") {
-      return;
-    }
-    startMinting(async () => {
-      const created = await createCategoryInlineAction(newName, kind);
-      if (!created.ok) {
-        setNameError(created.error);
-        return;
-      }
-      setMinted((rows) => [...rows, created]);
-      setCategoryId(created.id);
-      setNewName("");
-      setNameError("");
-      setNaming(false);
-    });
-  }
-
-  const categoryName =
-    categories.find((option) => option.id === categoryId)?.name ?? "";
-  const impact = impactOf(kind, categoryName, budgetWidths);
-
+  const t = useT();
   return (
-    <form id={formId} action={formAction} className="flex flex-col gap-4">
-      {bannerError ? <FormBanner tone="error" message={bannerError} /> : null}
-
-      <div className="seg w-full" role="group" aria-label="Transaction type">
-        <KindOption kind="expense" label="Expense" current={kind} onSelect={selectKind} />
-        <KindOption kind="income" label="Income" current={kind} onSelect={selectKind} />
-      </div>
-
-      <div>
-        <span className="panel-kicker">Amount</span>
-        <div className="border-divider mt-2 flex min-w-0 items-baseline gap-2 border-b pb-2.5">
-          {/* An entry keeps the currency it arrived in, so the prefix states it. */}
-          <span className="text-muted text-base">
-            {draft.currency === "IDR" ? "Rp" : draft.currency}
-          </span>
-          <input
-            data-autofocus
-            name="amount"
-            aria-label="Amount"
-            inputMode="numeric"
-            value={amount}
-            onChange={(event) =>
-              setAmount(
-                applyMask(event.target, (text) =>
-                  maskFigure(text, draft.currency),
-                ),
-              )
-            }
-            className="min-w-0 flex-1 bg-transparent font-[family-name:var(--font-heading)] text-[30px] font-semibold tracking-[-0.03em] tabular-nums outline-none"
-          />
-        </div>
-        {fieldErrors.amount ? (
-          <p className="text-expense text-meta mt-1.5">{fieldErrors.amount}</p>
-        ) : null}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {QUICK_AMOUNTS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              className="btn btn-secondary text-note"
-              onClick={() => setAmount(value)}
-            >
-              Rp{value}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="field">
-        <label htmlFor="tx-name">Description</label>
-        <input
-          id="tx-name"
-          name="name"
-          className="input"
-          required
-          defaultValue={draft.name}
-          placeholder="Kopi Tuku"
-        />
-        {fieldErrors.name ? (
-          <p className="text-expense text-meta mt-1.5">{fieldErrors.name}</p>
-        ) : null}
-      </div>
-
-      <div className="field">
-        <label htmlFor="tx-category">Category</label>
-        <div className="flex items-center gap-2">
-          <select
-            id="tx-category"
-            name="category_id"
-            className="input min-w-0 flex-1"
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-          >
-            {offered.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </select>
-          {/* Nothing fits, rather than nothing exists: the way out is beside the
-              select rather than on another screen, because leaving this sheet
-              to make a category is where a half-typed entry gets abandoned. */}
+    <div>
+      <span className="panel-kicker">{t("Log again")}</span>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {entries.map((entry) => (
           <button
+            key={entry.id}
             type="button"
-            className="btn btn-secondary text-accent text-note flex-none"
-            onClick={() => {
-              setNaming(true);
-              setNameError("");
-            }}
+            title={entry.meta}
+            aria-pressed={entry.id === pickedId}
+            className="btn btn-secondary text-note aria-pressed:border-accent max-w-full"
+            onClick={() => onPick(entry)}
           >
-            <Icon name="plus" size={14} />
-            New
+            <span className="truncate">{entry.name}</span>
+            <span className="text-muted flex-none tabular-nums">
+              {entry.amount}
+            </span>
           </button>
-        </div>
-
-        {isNaming ? (
-          <div className="inset mt-2 flex flex-col gap-2 p-3">
-            <label htmlFor="tx-new-category" className="panel-kicker">
-              New {kind} category
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                id="tx-new-category"
-                className="input min-w-0 flex-1"
-                value={newName}
-                maxLength={CATEGORY_NAME_MAX_LENGTH}
-                placeholder="Course fees"
-                onChange={(event) => setNewName(event.target.value)}
-                // Enter here would submit the transaction around it, which is
-                // not what somebody naming a category just asked for.
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    mintCategory();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-primary text-note flex-none"
-                disabled={isMinting}
-                onClick={mintCategory}
-              >
-                {isMinting ? "Creating…" : "Create"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost text-note flex-none"
-                onClick={() => {
-                  setNaming(false);
-                  setNameError("");
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-            {nameError ? (
-              <p className="text-expense text-meta">{nameError}</p>
-            ) : null}
-            <p className="text-meta text-muted">
-              Kept in Categories from here on. Give it a tile and a colour there
-              whenever you like.
-            </p>
-          </div>
-        ) : null}
-
-        {offered.length === 0 && !isNaming ? (
-          <p className="text-meta text-muted mt-1.5">
-            No {kind} category yet — name the first one with New.
-          </p>
-        ) : null}
+        ))}
       </div>
-
-      <div className="field">
-        <label htmlFor="tx-wallet">Wallet</label>
-        <select
-          id="tx-wallet"
-          name="wallet_id"
-          className="input"
-          value={walletId}
-          onChange={(event) => setWalletId(event.target.value)}
-        >
-          {wallets.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="field">
-          <label htmlFor="tx-date">Date</label>
-          <input
-            id="tx-date"
-            name="date"
-            className="input"
-            type="date"
-            defaultValue={draft.date || todayIso}
-          />
-          {fieldErrors.date ? (
-            <p className="text-expense text-meta mt-1.5">{fieldErrors.date}</p>
-          ) : null}
-        </div>
-        <div className="field">
-          <label htmlFor="tx-time">Time</label>
-          <input
-            id="tx-time"
-            name="time"
-            className="input"
-            type="time"
-            defaultValue={draft.time}
-          />
-        </div>
-      </div>
-
-      <div className="field">
-        <label htmlFor="tx-note">Note</label>
-        {/* Required by the backend, which refuses a blank one on save. */}
-        <textarea
-          id="tx-note"
-          name="note"
-          className="input"
-          rows={3}
-          required
-          defaultValue={draft.note}
-          placeholder="Merchant, project or reference"
-        />
-        {fieldErrors.note ? (
-          <p className="text-expense text-meta mt-1.5">{fieldErrors.note}</p>
-        ) : null}
-      </div>
-
-      {/* The wallet and category ids are on the selects; the type rides on the
-          segmented control's radios, all posting under the backend's own tags.
-          The id is what tells an update from a create — blank means create. */}
-      <input type="hidden" name="id" value={draft.id} />
-      <input type="hidden" name="currency" value={draft.currency} />
-      <input type="hidden" name="type" value={kind} />
-
-      <p className="text-muted text-note">{impact}</p>
-    </form>
-  );
-}
-
-function KindOption({
-  kind,
-  label,
-  current,
-  onSelect,
-}: {
-  readonly kind: TransactionKind;
-  readonly label: string;
-  readonly current: TransactionKind;
-  readonly onSelect: (next: TransactionKind) => void;
-}) {
-  return (
-    <label className={cx("seg-opt", "flex-1 justify-center")}>
-      <input
-        type="radio"
-        name="tx-kind"
-        value={kind}
-        checked={current === kind}
-        onChange={() => onSelect(kind)}
-      />
-      {label}
-    </label>
+    </div>
   );
 }

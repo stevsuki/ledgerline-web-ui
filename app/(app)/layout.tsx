@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 
 import { AppChromeProvider } from "@/components/shell/app-chrome";
 import { NavRail } from "@/components/shell/nav-rail";
+import { PointerGlow } from "@/components/shell/pointer-glow";
 import { TransactionSlideOver } from "@/components/shell/transaction-slide-over";
 import { getBudgets } from "@/lib/data/budgets";
 import { getTransactionComposer } from "@/lib/data/transactions";
-import { formatDayHeading, todayInJakarta } from "@/lib/dates";
 import { SHELL_ID } from "@/lib/nav";
 import { requireProfile } from "@/lib/auth/session";
 import { RAIL_COOKIE, parseRailOpen } from "@/lib/preferences";
@@ -26,10 +26,6 @@ export default async function AppLayout({
   // one added elsewhere is selectable on the very next transaction.
   const composer = await getTransactionComposer();
 
-  // The sheet dates a new entry today, so it has to be today: the workspace
-  // constant said 27 August 2026 whatever the calendar said.
-  const todayIso = todayInJakarta();
-
   // The slide-over's impact line needs to know how full each budget is.
   const budgets = await getBudgets();
   const budgetWidths = Object.fromEntries(
@@ -38,6 +34,7 @@ export default async function AppLayout({
 
   return (
     <AppChromeProvider>
+      <PointerGlow />
       <div
         id={SHELL_ID}
         data-rail={isRailOpen ? "open" : "closed"}
@@ -47,7 +44,7 @@ export default async function AppLayout({
       >
         <NavRail menus={menus} />
         {/* The gutter is reserved, so content growing past the fold cannot shift the page sideways. */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="app-ground flex min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
           {children}
         </div>
       </div>
@@ -55,9 +52,8 @@ export default async function AppLayout({
       <TransactionSlideOver
         categories={composer.categories}
         wallets={composer.wallets}
+        frequent={composer.frequent}
         budgetWidths={budgetWidths}
-        today={formatDayHeading(todayIso)}
-        todayIso={todayIso}
       />
     </AppChromeProvider>
   );

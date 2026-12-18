@@ -14,7 +14,7 @@ export function ScreenStack({
 }) {
   return (
     <div
-      className="animate-fade mx-auto flex w-full max-w-[var(--screen-max)] flex-col"
+      className="screen-stack animate-fade mx-auto flex w-full max-w-[var(--screen-max)] flex-col"
       style={{ gap }}
     >
       {children}
@@ -22,22 +22,33 @@ export function ScreenStack({
   );
 }
 
+const SPLIT_ALIGN = {
+  start: "items-start",
+  stretch: "items-stretch",
+} as const;
+
 export function SplitGrid({
   children,
   minWidth = 340,
   ratio = 1.4,
   gap = 24,
+  align = "start",
   className,
 }: {
   readonly children: ReactNode;
   readonly minWidth?: number;
   readonly ratio?: number;
   readonly gap?: number;
+  /**
+   * `start` lets a form sit beside a list at its own height; `stretch` gives
+   * two peers — the dashboard's paired widgets — one shared bottom edge.
+   */
+  readonly align?: keyof typeof SPLIT_ALIGN;
   readonly className?: string;
 }) {
   return (
     <div
-      className={cx("grid items-start", className)}
+      className={cx("stagger grid", SPLIT_ALIGN[align], className)}
       style={{
         gap,
         gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minWidth}px), ${ratio}fr))`,
@@ -75,7 +86,7 @@ export function CardGrid({
 }) {
   return (
     <div
-      className="grid"
+      className="stagger grid"
       style={{
         gap,
         gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minWidth}px), 1fr))`,

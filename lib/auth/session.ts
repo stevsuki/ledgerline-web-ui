@@ -5,15 +5,25 @@ import { cache } from "react";
 import { fetchProfile } from "@/lib/api/auth";
 import {
   ACCESS_COOKIE,
+  CHALLENGE_COOKIE,
+  PERSIST_COOKIE,
+  PERSIST_VALUE,
   REFRESH_COOKIE,
   RESET_COOKIE,
   SESSION_COOKIES,
+  TRUSTED_DEVICE_COOKIE,
+  TRUSTED_DEVICE_MAX_AGE_SECONDS,
   sessionCookieOptions,
   sessionCookieWrites,
 } from "@/lib/auth/cookies";
 import { signInHref } from "@/lib/auth/routes";
 import type { ApiErrorCode } from "@/types/api";
-import type { AuthTokens, Profile, ResetGrant } from "@/types/auth";
+import type {
+  AuthTokens,
+  Profile,
+  ResetGrant,
+  TrustedDevice,
+} from "@/types/auth";
 
 /** The session, read and written on the server. */
 
@@ -35,6 +45,12 @@ export async function endSession(): Promise<void> {
   for (const name of SESSION_COOKIES) {
     store.delete(name);
   }
+}
+
+/** Whether this session was started with "Keep me signed in". */
+export async function isPersistentSession(): Promise<boolean> {
+  const store = await cookies();
+  return store.get(PERSIST_COOKIE)?.value === PERSIST_VALUE;
 }
 
 export async function readAccessToken(): Promise<string | null> {
@@ -67,6 +83,86 @@ export async function readResetGrant(): Promise<string | null> {
 export async function clearResetGrant(): Promise<void> {
   const store = await cookies();
   store.delete(RESET_COOKIE);
+}
+
+/* ── the two-factor step of a sign-in ──────────────────────────────────── */
+
+/** What the code step needs from the password step. */
+export type PendingChallenge = {
+  readonly token: string;
+  /** "Keep me signed in", carried over from the password step. */
+  readonly persistent: boolean;
+  readonly returnTo: string;
+};
+
+/** Floor for the challenge cookie, in case the API reports no lifetime. */
+const MIN_CHALLENGE_MAX_AGE_SECONDS = 60;
+
+export async function saveChallenge(
+  challenge: PendingChallenge,
+  expiresIn: number,
+): Promise<void> {
+  const store = await cookies();
+  store.set(
+    CHALLENGE_COOKIE,
+    JSON.stringify(challenge),
+    sessionCookieOptions(Math.max(expiresIn, MIN_CHALLENGE_MAX_AGE_SECONDS)),
+  );
+}
+
+export async function readChallenge(): Promise<PendingChallenge | null> {
+  const store = await cookies();
+  const raw = store.get(CHALLENGE_COOKIE)?.value;
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "token" in parsed &&
+      typeof parsed.token === "string"
+    ) {
+      const record = parsed as Record<string, unknown>;
+      return {
+        token: parsed.token,
+        persistent: record.persistent === true,
+        returnTo: typeof record.returnTo === "string" ? record.returnTo : "",
+      };
+    }
+  } catch {
+    // A cookie that does not parse is treated as absent.
+  }
+  return null;
+}
+
+export async function clearChallenge(): Promise<void> {
+  const store = await cookies();
+  store.delete(CHALLENGE_COOKIE);
+}
+
+export async function readTrustedDevice(): Promise<string | undefined> {
+  const store = await cookies();
+  return store.get(TRUSTED_DEVICE_COOKIE)?.value || undefined;
+}
+
+export async function saveTrustedDevice(device: TrustedDevice): Promise<void> {
+  const remaining = Math.floor(
+    (Date.parse(device.expiresAt) - Date.now()) / 1000,
+  );
+  const maxAge =
+    Number.isFinite(remaining) && remaining > 0
+      ? remaining
+      : TRUSTED_DEVICE_MAX_AGE_SECONDS;
+
+  const store = await cookies();
+  store.set(TRUSTED_DEVICE_COOKIE, device.token, sessionCookieOptions(maxAge));
+}
+
+export async function clearTrustedDevice(): Promise<void> {
+  const store = await cookies();
+  store.delete(TRUSTED_DEVICE_COOKIE);
 }
 
 /* ── who is signed in ──────────────────────────────────────────────────── */

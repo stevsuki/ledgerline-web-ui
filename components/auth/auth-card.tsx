@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { WORKSPACE } from "@/lib/nav";
 import { cx } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
 
 /** The shared auth surface: a 400px panel with 32px padding. */
 export function AuthCard({
@@ -46,11 +47,12 @@ export function AuthCard({
   );
 }
 
-export function AuthDivider() {
+export async function AuthDivider() {
+  const t = await getT();
   return (
     <div className="text-muted flex items-center gap-3 text-note">
       <span className="bg-divider h-px flex-1" />
-      <span>or</span>
+      <span>{t("or")}</span>
       <span className="bg-divider h-px flex-1" />
     </div>
   );

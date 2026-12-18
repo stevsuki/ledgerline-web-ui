@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   createContext,
   useActionState,
@@ -13,7 +14,13 @@ import {
 } from "react";
 
 import { useAppChrome } from "@/components/shell/app-chrome";
-import { Field, SelectField, ToggleRow } from "@/components/ui/form";
+import { DateField } from "@/components/ui/date-field";
+import {
+  Field,
+  MoneyField,
+  SelectField,
+  ToggleRow,
+} from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { SlideOver } from "@/components/ui/slide-over";
 import { IDLE_AUTH_STATE, type AuthFormState } from "@/lib/auth/form-state";
@@ -30,14 +37,19 @@ import {
 } from "@/lib/recurring/actions";
 import {
   FREQUENCY_OPTIONS,
+  RECORD_MODES,
+  RECORD_MODE_LABEL,
+  RECORD_MODE_NOTE,
   RECURRING_FIELD,
   RECURRING_NAME_MAX_LENGTH,
   RECURRING_NOTE_MAX_LENGTH,
+  type RecordMode,
 } from "@/lib/recurring-fields";
 import { maskFigure } from "@/lib/format";
-import { applyMask } from "@/lib/input-mask";
 import { cx } from "@/lib/tone";
 import type { CurrencyCode } from "@/types/ledger";
+import { useT } from "@/lib/i18n/client";
+import { translateLabels } from "@/lib/i18n/translate";
 
 /**
  * The recurring editor: one field set behind the "New recurring item" panel and
@@ -90,10 +102,9 @@ function useRecurringAction(
 
 /* ── the sheets ────────────────────────────────────────────────────────── */
 
-type Sheet = {
-  readonly kind: "edit" | "confirm";
-  readonly row: RecurringRow;
-};
+type Sheet =
+  | { readonly kind: "edit" | "confirm"; readonly row: RecurringRow }
+  | { readonly kind: "new" };
 
 type Choices = {
   readonly wallets: readonly WalletChoice[];
@@ -103,6 +114,8 @@ type Choices = {
 type EditorApi = {
   readonly edit: (row: RecurringRow) => void;
   readonly confirm: (row: RecurringRow) => void;
+  /** Opens the blank sheet; null when there is no wallet to pay from. */
+  readonly create: (() => void) | null;
 };
 
 const EditorContext = createContext<EditorApi | null>(null);
@@ -121,20 +134,25 @@ export function RecurringEditorProvider({
   wallets,
   categories,
   today,
+  newDraft,
   children,
 }: Choices & {
   readonly today: string;
+  /** The blank item; null when there is no wallet to pay it from. */
+  readonly newDraft: RecurringDraft | null;
   readonly children: ReactNode;
 }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
 
   const close = useCallback(() => setSheet(null), []);
+  const canCreate = newDraft !== null;
   const api = useMemo(
     () => ({
       edit: (row: RecurringRow) => setSheet({ kind: "edit", row }),
       confirm: (row: RecurringRow) => setSheet({ kind: "confirm", row }),
+      create: canCreate ? () => setSheet({ kind: "new" }) : null,
     }),
-    [],
+    [canCreate],
   );
 
   return (
@@ -151,6 +169,14 @@ export function RecurringEditorProvider({
       {sheet?.kind === "confirm" ? (
         <ConfirmSheet row={sheet.row} today={today} onClose={close} />
       ) : null}
+      {sheet?.kind === "new" && newDraft ? (
+        <NewSheet
+          draft={newDraft}
+          wallets={wallets}
+          categories={categories}
+          onClose={close}
+        />
+      ) : null}
     </EditorContext.Provider>
   );
 }
@@ -164,6 +190,7 @@ function EditSheet({
   readonly row: RecurringRow;
   readonly onClose: () => void;
 }) {
+  const t = useT();
   const { showToast } = useAppChrome();
   const formId = useId();
   const { draft } = row;
@@ -174,7 +201,7 @@ function EditSheet({
   const isBusy = save.isSaving || isRemoving;
 
   function remove(): void {
-    if (!window.confirm(`Remove ${draft.name} from the schedule?`)) {
+    if (!window.confirm(t("Remove {name} from the schedule?", { name: draft.name }))) {
       return;
     }
 
@@ -184,7 +211,7 @@ function EditSheet({
         setRemoveError(error);
         return;
       }
-      showToast(`${draft.name} removed`);
+      showToast(t("{name} removed", { name: draft.name }));
       onClose();
     });
   }
@@ -193,7 +220,7 @@ function EditSheet({
     <SlideOver
       open
       onClose={onClose}
-      title="Edit recurring item"
+      title={t("Edit recurring item")}
       subtitle={`${row.name} · ${row.amount} · ${row.frequency}`}
       footer={
         <>
@@ -203,18 +230,16 @@ function EditSheet({
             disabled={isBusy}
             className="btn btn-primary flex-1"
           >
-            {save.isSaving ? "Saving…" : "Save changes"}
+            {save.isSaving ? t("Saving…") : t("Save changes")}
           </button>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t("Cancel")}</button>
           <button
             type="button"
             disabled={isBusy}
             className="btn btn-ghost text-expense ml-auto"
             onClick={remove}
           >
-            {isRemoving ? "Removing…" : "Remove item"}
+            {isRemoving ? t("Removing…") : t("Remove item")}
           </button>
         </>
       }
@@ -241,6 +266,7 @@ function ConfirmSheet({
   readonly today: string;
   readonly onClose: () => void;
 }) {
+  const t = useT();
   const formId = useId();
   const { draft } = row;
   const save = useRecurringAction(confirmRecurringAction, draft.id, onClose);
@@ -252,7 +278,7 @@ function ConfirmSheet({
     <SlideOver
       open
       onClose={onClose}
-      title="Record payment"
+      title={t("Record payment")}
       subtitle={`${row.name} · ${row.dueLabel}`}
       footer={
         <>
@@ -262,11 +288,9 @@ function ConfirmSheet({
             disabled={save.isSaving}
             className="btn btn-primary flex-1"
           >
-            {save.isSaving ? "Recording…" : "Record payment"}
+            {save.isSaving ? t("Recording…") : t("Record payment")}
           </button>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t("Cancel")}</button>
         </>
       }
     >
@@ -290,10 +314,7 @@ function ConfirmSheet({
 
         <Banner message={save.error} />
 
-        <p className="text-meta text-muted">
-          Saves an expense from {row.wallet} and moves the next due date on by
-          one {row.frequency.toLowerCase()} step.
-        </p>
+        <p className="text-meta text-muted">{t("Saves an expense from {wallet} and moves the next due date on by one {frequency} step.", { wallet: row.wallet, frequency: row.frequency.toLowerCase() })}</p>
 
         <AmountField
           id={`${formId}-amount`}
@@ -303,11 +324,10 @@ function ConfirmSheet({
           error={save.fieldErrors[RECURRING_FIELD.amount]}
         />
 
-        <InputField
+        <DateField
           id={`${formId}-paid-on`}
           name={RECURRING_FIELD.paidOn}
-          label="Paid on"
-          type="date"
+          label={t("Paid on")}
           value={paidOn}
           onChange={setPaidOn}
           error={save.fieldErrors[RECURRING_FIELD.paidOn]}
@@ -316,11 +336,11 @@ function ConfirmSheet({
         <InputField
           id={`${formId}-note`}
           name={RECURRING_FIELD.note}
-          label="Note (optional)"
+          label={t("Note (optional)")}
           value={note}
           onChange={setNote}
           maxLength={RECURRING_NOTE_MAX_LENGTH}
-          placeholder="Recurring payment"
+          placeholder={t("Recurring payment")}
           error={save.fieldErrors[RECURRING_FIELD.note]}
         />
       </form>
@@ -329,16 +349,17 @@ function ConfirmSheet({
 }
 
 const ROW_BUTTON = "btn btn-icon size-[30px]";
-const ROW_BUTTON_QUIET = "btn-secondary text-muted hover:text-text";
+const ROW_BUTTON_QUIET = "btn-row";
 
 export function RecurringEditButton({ row }: { readonly row: RecurringRow }) {
+  const t = useT();
   const { edit } = useEditor();
 
   return (
     <button
       type="button"
       className={cx(ROW_BUTTON, ROW_BUTTON_QUIET)}
-      aria-label={`Edit ${row.name}`}
+      aria-label={t("Edit {name}", { name: row.name })}
       onClick={() => edit(row)}
     >
       <Icon name="pencil" size={14} />
@@ -347,6 +368,7 @@ export function RecurringEditButton({ row }: { readonly row: RecurringRow }) {
 }
 
 export function RecurringConfirmButton({ row }: { readonly row: RecurringRow }) {
+  const t = useT();
   const { confirm } = useEditor();
 
   return (
@@ -356,8 +378,8 @@ export function RecurringConfirmButton({ row }: { readonly row: RecurringRow }) 
         ROW_BUTTON,
         row.needsAction ? "btn-primary" : ROW_BUTTON_QUIET,
       )}
-      aria-label={`Record a payment for ${row.name}`}
-      title="Record payment"
+      aria-label={t("Record a payment for {name}", { name: row.name })}
+      title={t("Record payment")}
       onClick={() => confirm(row)}
     >
       <Icon name="check" size={14} />
@@ -365,18 +387,43 @@ export function RecurringConfirmButton({ row }: { readonly row: RecurringRow }) 
   );
 }
 
-/* ── the panel on the page ─────────────────────────────────────────────── */
+/* ── adding one ────────────────────────────────────────────────────────── */
 
-export function NewRecurringForm({
+const WALLETS_PATH = "/wallets";
+
+function NewSheet({
   draft,
   wallets,
   categories,
-}: Choices & { readonly draft: RecurringDraft }) {
+  onClose,
+}: Choices & {
+  readonly draft: RecurringDraft;
+  readonly onClose: () => void;
+}) {
+  const t = useT();
   const formId = useId();
-  const save = useRecurringAction(saveRecurringAction, draft.id);
+  const save = useRecurringAction(saveRecurringAction, draft.id, onClose);
 
   return (
-    <>
+    <SlideOver
+      open
+      onClose={onClose}
+      title={t("New recurring item")}
+      subtitle={t("A bill or subscription that comes round again.")}
+      footer={
+        <>
+          <button
+            type="submit"
+            form={formId}
+            disabled={save.isSaving}
+            className="btn btn-primary flex-1"
+          >
+            {save.isSaving ? t("Saving…") : t("Schedule item")}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+        </>
+      }
+    >
       <RecurringFields
         formId={formId}
         save={save}
@@ -385,15 +432,35 @@ export function NewRecurringForm({
         wallets={wallets}
         categories={categories}
       />
-      <button
-        type="submit"
-        form={formId}
-        disabled={save.isSaving}
-        className="btn btn-primary btn-block mt-4"
-      >
-        {save.isSaving ? "Saving…" : "Schedule item"}
-      </button>
-    </>
+    </SlideOver>
+  );
+}
+
+/**
+ * The list header's way in. An item is paid from a wallet, so with none the
+ * button leads to where one is made instead, saying why.
+ */
+export function AddRecurringButton({
+  emptyNote,
+}: {
+  readonly emptyNote: string;
+}) {
+  const t = useT();
+  const { create } = useEditor();
+
+  if (create === null) {
+    return (
+      <Link
+        href={WALLETS_PATH}
+        className="btn btn-secondary text-note"
+        title={emptyNote}
+      >{t("Add a wallet first")}</Link>
+    );
+  }
+
+  return (
+    <button type="button" className="btn btn-primary gap-1.5" onClick={create}>
+      <Icon name="plus" size={15} />{t("New item")}</button>
   );
 }
 
@@ -412,6 +479,7 @@ function RecurringFields({
   readonly bannerError: string;
   readonly draft: RecurringDraft;
 }) {
+  const t = useT();
   const isEdit = draft.id !== "";
   const { fieldErrors } = save;
 
@@ -422,6 +490,7 @@ function RecurringFields({
   const [nextDueDate, setNextDueDate] = useState(draft.nextDueDate);
   const [walletId, setWalletId] = useState(draft.walletId);
   const [categoryId, setCategoryId] = useState(draft.categoryId);
+  const [recordMode, setRecordMode] = useState(draft.recordMode);
 
   const currency =
     wallets.find((wallet) => wallet.value === walletId)?.currency ??
@@ -442,11 +511,11 @@ function RecurringFields({
       <InputField
         id={`${formId}-name`}
         name={RECURRING_FIELD.name}
-        label="Name"
+        label={t("Name")}
         value={name}
         onChange={setName}
         maxLength={RECURRING_NAME_MAX_LENGTH}
-        placeholder="Internet bill"
+        placeholder={t("Internet bill")}
         required
         error={fieldErrors[RECURRING_FIELD.name]}
       />
@@ -454,7 +523,7 @@ function RecurringFields({
       <SelectField
         id={`${formId}-wallet`}
         name={RECURRING_FIELD.wallet}
-        label="Paid from"
+        label={t("Paid from")}
         options={wallets}
         value={walletId}
         onChange={setWalletId}
@@ -472,7 +541,7 @@ function RecurringFields({
       <SelectField
         id={`${formId}-category`}
         name={RECURRING_FIELD.category}
-        label="Category"
+        label={t("Category")}
         options={categories}
         value={categoryId}
         onChange={setCategoryId}
@@ -482,33 +551,76 @@ function RecurringFields({
       <SelectField
         id={`${formId}-frequency`}
         name={RECURRING_FIELD.frequency}
-        label="Frequency"
-        options={FREQUENCY_OPTIONS}
+        label={t("Frequency")}
+        options={translateLabels(t, FREQUENCY_OPTIONS)}
         value={frequency}
         onChange={setFrequency}
         error={fieldErrors[RECURRING_FIELD.frequency]}
       />
 
-      <InputField
+      <DateField
         id={`${formId}-due`}
         name={RECURRING_FIELD.nextDueDate}
-        label="Next due"
-        type="date"
+        label={t("Next due")}
         value={nextDueDate}
         onChange={setNextDueDate}
         required
         error={fieldErrors[RECURRING_FIELD.nextDueDate]}
       />
 
+      <RecordModeField
+        id={`${formId}-record-mode`}
+        value={recordMode}
+        onChange={setRecordMode}
+      />
+
       {isEdit ? (
         <ToggleRow
           id={`${formId}-paused`}
           name={RECURRING_FIELD.isPaused}
-          label="Paused"
+          label={t("Paused")}
           defaultChecked={draft.isPaused}
         />
       ) : null}
     </form>
+  );
+}
+
+/** Whether a payment waits to be confirmed or records itself when it falls due. */
+function RecordModeField({
+  id,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly value: RecordMode;
+  readonly onChange: (next: RecordMode) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="field">
+      <span id={id} className="field-label">{t("Recorded")}</span>
+      <div className="seg w-full" role="group" aria-labelledby={id}>
+        {RECORD_MODES.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={value === mode}
+            className="seg-opt flex-1"
+            onClick={() => onChange(mode)}
+          >
+            {t(RECORD_MODE_LABEL[mode])}
+          </button>
+        ))}
+      </div>
+      <input
+        type="hidden"
+        name={RECURRING_FIELD.recordMode}
+        value={value}
+        readOnly
+      />
+      <p className="text-meta text-muted mt-1.5">{t(RECORD_MODE_NOTE[value])}</p>
+    </div>
   );
 }
 
@@ -526,7 +638,6 @@ function InputField({
   label,
   value,
   onChange,
-  type = "text",
   placeholder,
   maxLength,
   required = false,
@@ -537,7 +648,6 @@ function InputField({
   readonly label: string;
   readonly value: string;
   readonly onChange: (next: string) => void;
-  readonly type?: "text" | "date";
   readonly placeholder?: string;
   readonly maxLength?: number;
   readonly required?: boolean;
@@ -549,7 +659,6 @@ function InputField({
         className={cx("input", error && "input-invalid")}
         id={id}
         name={name}
-        type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
@@ -577,32 +686,18 @@ function AmountField({
   readonly onChange: (next: string) => void;
   readonly error?: string;
 }) {
+  const t = useT();
   return (
-    <Field id={id} label="Amount" error={error}>
-      <div
-        className={cx(
-          "inset flex min-h-[38px] items-center gap-2 px-2.5",
-          error && "border-expense",
-        )}
-      >
-        <span className="text-muted text-[13px]">{currency}</span>
-        <input
-          id={id}
-          name={RECURRING_FIELD.amount}
-          value={value}
-          onChange={(event) =>
-            onChange(
-              applyMask(event.target, (text) => maskFigure(text, currency)),
-            )
-          }
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="150.000"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className="text-text min-w-0 flex-1 bg-transparent text-sm tabular-nums outline-none"
-        />
-      </div>
-    </Field>
+    <MoneyField
+      id={id}
+      name={RECURRING_FIELD.amount}
+      label={t("Amount")}
+      prefix={currency}
+      value={value}
+      onChange={onChange}
+      mask={(text) => maskFigure(text, currency)}
+      placeholder="150.000"
+      error={error}
+    />
   );
 }

@@ -7,6 +7,9 @@ import {
   RAMP_STEPS,
 } from "@/lib/category-fields";
 import type { CategoryKind, MiniStat, ColorKey } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { errorText } from "@/lib/auth/form-state";
 
 /**
  * The categories screen: the master list, and nothing else.
@@ -95,9 +98,9 @@ const SHARED_NOTE = "from the shared list, not yet yours";
  * from the shared list is a plain copy of it. What the line can still say is
  * which way it runs, and whether it is held at all.
  */
-function metaOf(record: CategoryRecord): string {
-  const kind = CATEGORY_KIND_LABEL[record.kind];
-  return record.isOwn ? kind : `${kind} · ${SHARED_NOTE}`;
+function metaOf(t: Translate, record: CategoryRecord): string {
+  const kind = t(CATEGORY_KIND_LABEL[record.kind]);
+  return record.isOwn ? kind : `${kind} · ${t(SHARED_NOTE)}`;
 }
 
 const SHARED_REASON =
@@ -113,9 +116,9 @@ const SHARED_REASON =
  * under them — but the list states no usage count, so that check has nothing to
  * read yet. The backend's `ON DELETE RESTRICT` is what holds the line for now.
  */
-function removalOf(record: CategoryRecord): CategoryRemoval {
+function removalOf(t: Translate, record: CategoryRecord): CategoryRemoval {
   if (!record.isOwn) {
-    return { canRemove: false, reason: SHARED_REASON };
+    return { canRemove: false, reason: t(SHARED_REASON) };
   }
   return { canRemove: true, reason: "" };
 }
@@ -123,7 +126,7 @@ function removalOf(record: CategoryRecord): CategoryRemoval {
 const BUILT_IN = "Built-in";
 const CUSTOM = "Custom";
 
-function toRow(record: CategoryRecord, index: number): CategoryRow {
+function toRow(t: Translate, record: CategoryRecord, index: number): CategoryRow {
   const step = stepOf(record, index);
   const icon = iconOf(record);
 
@@ -132,9 +135,9 @@ function toRow(record: CategoryRecord, index: number): CategoryRow {
     name: record.name,
     icon,
     step,
-    origin: record.isBuiltIn ? BUILT_IN : CUSTOM,
-    meta: metaOf(record),
-    removal: removalOf(record),
+    origin: record.isBuiltIn ? t(BUILT_IN) : t(CUSTOM),
+    meta: metaOf(t, record),
+    removal: removalOf(t, record),
     draft: {
       id: record.id,
       name: record.name,
@@ -147,7 +150,7 @@ function toRow(record: CategoryRecord, index: number): CategoryRow {
 
 /* ── the stats ─────────────────────────────────────────────────────────── */
 
-function statsOf(records: readonly CategoryRecord[]): readonly MiniStat[] {
+function statsOf(t: Translate, records: readonly CategoryRecord[]): readonly MiniStat[] {
   const spending = records.filter((record) => record.kind === "expense").length;
   const earning = records.filter((record) => record.kind === "income").length;
   const own = records.filter((record) => record.isOwn).length;
@@ -155,27 +158,27 @@ function statsOf(records: readonly CategoryRecord[]): readonly MiniStat[] {
   return [
     {
       id: "cat-count",
-      label: "Categories",
+      label: t("Categories"),
       value: String(records.length),
       tone: "text",
       note:
         own === records.length
-          ? "Every one of them selectable on a transaction"
-          : `${own} yours, the rest offered from the shared list`,
+          ? t("Every one of them selectable on a transaction")
+          : t("{own} yours, the rest offered from the shared list", { own }),
     },
     {
       id: "cat-spending",
-      label: "Spending",
+      label: t("Spending"),
       value: String(spending),
       tone: "text",
-      note: "The only kind a budget can be measured against",
+      note: t("The only kind a budget can be measured against"),
     },
     {
       id: "cat-earning",
-      label: "Earning",
+      label: t("Earning"),
       value: String(earning),
       tone: earning > 0 ? "text" : "muted",
-      note: "What money coming in can be filed under",
+      note: t("What money coming in can be filed under"),
     },
   ];
 }
@@ -210,18 +213,19 @@ export type CategoriesScreen = {
 };
 
 export async function getCategoriesScreen(): Promise<CategoriesScreen> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const result = await listCategories(accessToken);
 
   if (!result.ok) {
     return {
       rows: [],
-      stats: statsOf([]),
+      stats: statsOf(t, []),
       draft: blankDraft([]),
-      error: result.error.message,
+      error: errorText(t, result.error),
     };
   }
 
-  const rows = result.data.map(toRow);
-  return { rows, stats: statsOf(result.data), draft: blankDraft(rows), error: "" };
+  const rows = result.data.map((record, index) => toRow(t, record, index));
+  return { rows, stats: statsOf(t, result.data), draft: blankDraft(rows), error: "" };
 }

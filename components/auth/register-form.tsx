@@ -14,11 +14,13 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "@/lib/auth/fields";
 import { IDLE_AUTH_STATE } from "@/lib/auth/form-state";
+import { CURRENCY_OPTIONS } from "@/lib/wallet-fields";
+import { useT } from "@/lib/i18n/client";
+import { translateLabels } from "@/lib/i18n/translate";
 
-/** The register card's fields. The backend takes email, full name and password. */
-const CURRENCIES = ["IDR — Rupiah", "USD — US Dollar"] as const;
-
+/** The register card's fields. */
 export function RegisterForm() {
+  const t = useT();
   const [state, formAction, pending] = useActionState(
     registerAction,
     IDLE_AUTH_STATE,
@@ -31,8 +33,8 @@ export function RegisterForm() {
       <TextField
         id="register-name"
         name={FIELD.fullName}
-        label="Full name"
-        placeholder="Rangga Aditama"
+        label={t("Full name")}
+        placeholder={t("Rangga Aditama")}
         autoComplete="name"
         required
         minLength={FULL_NAME_MIN_LENGTH}
@@ -43,7 +45,7 @@ export function RegisterForm() {
       <TextField
         id="register-email"
         name={FIELD.email}
-        label="Email"
+        label={t("Email")}
         type="email"
         placeholder="you@studio.id"
         autoComplete="email"
@@ -54,32 +56,35 @@ export function RegisterForm() {
       <TextField
         id="register-password"
         name={FIELD.password}
-        label="Password"
+        label={t("Password")}
         type="password"
-        placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
+        placeholder={t("At least {PASSWORD_MIN_LENGTH} characters", { PASSWORD_MIN_LENGTH })}
         autoComplete="new-password"
         required
         minLength={PASSWORD_MIN_LENGTH}
         maxLength={PASSWORD_MAX_LENGTH}
         error={state.fieldErrors[FIELD.password]}
       />
+      {/* Keyed on the answer: React puts a select back to the option it was
+          mounted on once the action settles, which would undo the choice. */}
       <SelectField
+        key={state.values[FIELD.currency]}
         id="register-currency"
         name={FIELD.currency}
-        label="Primary currency"
-        options={CURRENCIES}
+        label={t("Primary currency")}
+        options={translateLabels(t, CURRENCY_OPTIONS)}
+        defaultValue={state.values[FIELD.currency]}
+        error={state.fieldErrors[FIELD.currency]}
       />
       <ToggleRow
         id="register-terms"
         name={FIELD.terms}
-        label="I agree to the terms and privacy policy"
+        label={t("I agree to the terms and privacy policy")}
         labelFirst={false}
         required
       />
 
-      <SubmitButton pending={pending} pendingLabel="Creating account…">
-        Create account
-      </SubmitButton>
+      <SubmitButton pending={pending} pendingLabel={t("Creating account…")}>{t("Create account")}</SubmitButton>
     </form>
   );
 }

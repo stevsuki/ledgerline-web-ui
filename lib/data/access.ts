@@ -17,6 +17,9 @@ import {
   type UserRecord,
 } from "@/types/access";
 import type { MiniStat } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { errorText } from "@/lib/auth/form-state";
 
 /** The access screens, served from `ledgerline-backend`. */
 
@@ -118,31 +121,32 @@ export type UsersResult = {
   readonly error: string;
 };
 
-function userStats(rows: readonly UserRow[], total: number): readonly MiniStat[] {
+function userStats(t: Translate, rows: readonly UserRow[], total: number): readonly MiniStat[] {
   const countOf = (status: AccountStatus): string =>
     String(rows.filter((row) => row.status === status).length);
   const roles = new Set(rows.map((row) => row.role)).size;
 
   return [
-    { id: "total", label: "Total users", value: String(total), tone: "text", note: `Across ${roles} role(s)` },
-    { id: "enabled", label: "Enabled", value: countOf("Enabled"), tone: "income", note: "Can sign in today" },
-    { id: "invited", label: "Invited", value: countOf("Invited"), tone: "warn", note: "Awaiting first sign-in" },
-    { id: "disabled", label: "Disabled", value: countOf("Disabled"), tone: "muted", note: "Access revoked" },
+    { id: "total", label: t("Total users"), value: String(total), tone: "text", note: t("Across {roles} role(s)", { roles }) },
+    { id: "enabled", label: t("Enabled"), value: countOf("Enabled"), tone: "income", note: t("Can sign in today") },
+    { id: "invited", label: t("Invited"), value: countOf("Invited"), tone: "warn", note: t("Awaiting first sign-in") },
+    { id: "disabled", label: t("Disabled"), value: countOf("Disabled"), tone: "muted", note: t("Access revoked") },
   ];
 }
 
 const EMPTY_PAGE_SIZE = 10;
 
-function emptyUsers(error: string, size: number): UsersResult {
+function emptyUsers(t: Translate, error: string, size: number): UsersResult {
   return {
     page: paginate<UserRow>([], 1, size || EMPTY_PAGE_SIZE),
-    stats: userStats([], 0),
+    stats: userStats(t, [], 0),
     isEmpty: true,
     error,
   };
 }
 
 export async function getUsers(filters: UserFilters): Promise<UsersResult> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const listed = await listUsers(accessToken, {
     search: filters.query,
@@ -152,7 +156,7 @@ export async function getUsers(filters: UserFilters): Promise<UsersResult> {
   });
 
   if (!listed.ok) {
-    return emptyUsers(listed.error.message, filters.size);
+    return emptyUsers(t, errorText(t, listed.error), filters.size);
   }
 
   const rows = listed.data.items.map(toUserRow);
@@ -164,7 +168,7 @@ export async function getUsers(filters: UserFilters): Promise<UsersResult> {
 
   return {
     page: paginate(matches, filters.page, filters.size),
-    stats: userStats(rows, listed.data.total),
+    stats: userStats(t, rows, listed.data.total),
     isEmpty: matches.length === 0,
     error: "",
   };
@@ -186,6 +190,7 @@ export type RolesResult = {
 };
 
 export async function getRoles(filters: RoleFilters): Promise<RolesResult> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const listed = await listRoles(accessToken, {
     search: filters.query,
@@ -198,7 +203,7 @@ export async function getRoles(filters: RoleFilters): Promise<RolesResult> {
     return {
       page: paginate<RoleRow>([], 1, filters.size),
       isEmpty: true,
-      error: listed.error.message,
+      error: errorText(t, listed.error),
     };
   }
 

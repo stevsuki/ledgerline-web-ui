@@ -18,6 +18,15 @@ export function Panel({ children, className, animate = true }: PanelProps) {
   );
 }
 
+/**
+ * A lone title sits on the action's centre line, or a ghost link (no box of
+ * its own, 9px of padding) reads lower than the title beside it. Under a
+ * title and a meta line the action stays at the top, with the title.
+ */
+function headAlign(meta: string | undefined): string {
+  return meta ? "items-start" : "items-center";
+}
+
 type PanelHeaderProps = {
   readonly title: string;
   readonly subtitle?: string;
@@ -35,7 +44,8 @@ export function PanelHeader({
   return (
     <div
       className={cx(
-        "flex items-start justify-between gap-3",
+        "flex justify-between gap-3",
+        headAlign(subtitle),
         plain ? "panel-pad-x pt-6" : "panel-head",
       )}
     >
@@ -72,7 +82,7 @@ export function SectionPanel({
 }) {
   return (
     <Panel className={cx("panel-pad", className)}>
-      <div className="flex items-start justify-between gap-3">
+      <div className={cx("flex justify-between gap-3", headAlign(description))}>
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="panel-title">
             {title}

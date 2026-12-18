@@ -5,31 +5,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { Icon } from "@/components/ui/icon";
 import { formatRangeLabel, type DateRange } from "@/lib/dates";
+import { downloadFile } from "@/lib/download";
 import { buildHref, type RawSearchParams } from "@/lib/search-params";
+import { useT } from "@/lib/i18n/client";
 
 /** The audit screen's export control: pick the period, download the file. */
 
 const EXPORT_PATH = "/audit/export";
 const RANGE_FALLBACK = "All dates";
 const FALLBACK_FILENAME = "audit-log.csv";
-const GENERIC_FAILURE = "The export could not be produced.";
-
-/** The filename the server chose, out of `Content-Disposition`. */
-function filenameFrom(response: Response): string {
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const match = /filename="?([^";]+)"?/i.exec(disposition);
-  return match?.[1]?.trim() || FALLBACK_FILENAME;
-}
-
-/** Hands the browser a file it already has in hand. */
-function save(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 type AuditExportPopoverProps = {
   readonly params: RawSearchParams;
@@ -55,6 +39,7 @@ export function AuditExportPopover({
   scopeSummary,
   retentionDays,
 }: AuditExportPopoverProps) {
+  const t = useT();
   const [isOpen, setOpen] = useState(false);
   const [range, setRange] = useState<DateRange>({ from, to });
   const [isDownloading, setDownloading] = useState(false);
@@ -99,19 +84,13 @@ export function AuditExportPopover({
     setFailure("");
     setDownloading(true);
 
-    try {
-      const response = await fetch(exportHref);
-      if (!response.ok) {
-        setFailure((await response.text()).trim() || GENERIC_FAILURE);
-        return;
-      }
-      save(await response.blob(), filenameFrom(response));
-      setOpen(false);
-    } catch {
-      setFailure("The export could not be started.");
-    } finally {
-      setDownloading(false);
+    const error = await downloadFile(t, exportHref, FALLBACK_FILENAME);
+    setDownloading(false);
+    if (error) {
+      setFailure(error);
+      return;
     }
+    setOpen(false);
   }
 
   /** The export's own dates win over whatever the URL carries. */
@@ -123,7 +102,7 @@ export function AuditExportPopover({
   });
 
   return (
-    <div ref={containerRef} className="relative flex-none">
+    <div ref={containerRef} className="flex-none sm:relative">
       <button
         ref={triggerRef}
         type="button"
@@ -132,26 +111,20 @@ export function AuditExportPopover({
         aria-controls={panelId}
         onClick={() => setOpen((previous) => !previous)}
       >
-        <Icon name="download" size={15} />
-        Export log
-      </button>
+        <Icon name="download" size={15} />{t("Export log")}</button>
 
       {isOpen ? (
         <div
           id={panelId}
           role="dialog"
           aria-labelledby={headingId}
-          className="overlay-surface animate-rise absolute top-11 right-0 z-60 w-[min(320px,calc(100vw-2rem))] p-4"
+          className="overlay-surface animate-rise absolute inset-x-4 z-60 mt-2 p-4 sm:inset-x-auto sm:top-11 sm:right-0 sm:mt-0 sm:w-80"
         >
           <h2
             id={headingId}
             className="text-row font-[family-name:var(--font-heading)] font-semibold"
-          >
-            Export audit log
-          </h2>
-          <p className="text-meta text-muted mt-0.5">
-            Choose the period to download. The table stays as it is.
-          </p>
+          >{t("Export audit log")}</h2>
+          <p className="text-meta text-muted mt-0.5">{t("Choose the period to download. The table stays as it is.")}</p>
 
           <div className="mt-3.5">
             <Calendar
@@ -166,23 +139,20 @@ export function AuditExportPopover({
 
           <dl className="inset mt-3.5 grid gap-1 p-3">
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-meta text-muted">Period</dt>
+              <dt className="text-meta text-muted">{t("Period")}</dt>
               <dd className="text-note truncate">
-                {formatRangeLabel(range, RANGE_FALLBACK)}
+                {formatRangeLabel(t, range, t(RANGE_FALLBACK))}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-meta text-muted">Filters</dt>
+              <dt className="text-meta text-muted">{t("Filters")}</dt>
               <dd className="text-note truncate">{scopeSummary}</dd>
             </div>
           </dl>
 
           {/* Retention is the backend's to report. */}
           {retentionDays > 0 ? (
-            <p className="text-meta text-muted mt-2">
-              Events older than {retentionDays} days are archived and cannot be
-              exported.
-            </p>
+            <p className="text-meta text-muted mt-2">{t("Events older than {retentionDays} days are archived and cannot be exported.", { retentionDays })}</p>
           ) : null}
 
           {failure ? (
@@ -201,7 +171,7 @@ export function AuditExportPopover({
             onClick={download}
           >
             <Icon name="download" size={15} />
-            {isDownloading ? "Preparing…" : "Download CSV"}
+            {isDownloading ? t("Preparing…") : t("Download CSV")}
           </button>
         </div>
       ) : null}

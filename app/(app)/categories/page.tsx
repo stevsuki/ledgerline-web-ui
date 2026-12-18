@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import {
@@ -18,8 +17,11 @@ import {
 } from "@/lib/data/category-list";
 import { PAGE_META } from "@/lib/nav";
 import { cx, paintClass, paintStyle } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
+import { translateLabels } from "@/lib/i18n/translate";
 
-export const metadata: Metadata = { title: PAGE_META.categories.title };
+export const generateMetadata = titled(PAGE_META.categories.title);
 
 /**
  * This screen manages the list and nothing else — no money figure appears on
@@ -34,28 +36,27 @@ const LIST_SUBTITLE =
 const BUDGETS_PATH = "/budgets";
 
 export default async function CategoriesPage() {
+  const t = await getT();
   const { rows, stats, draft, error } = await getCategoriesScreen();
 
   return (
     <AppScreen
-      title={PAGE_META.categories.title}
-      subtitle={PAGE_META.categories.subtitle}
+      title={t(PAGE_META.categories.title)}
+      subtitle={t(PAGE_META.categories.subtitle)}
     >
-      <CategoryEditorProvider blank={draft} kinds={CATEGORY_KIND_OPTIONS}>
+      <CategoryEditorProvider blank={draft} kinds={translateLabels(t, CATEGORY_KIND_OPTIONS)}>
         <ScreenStack>
           <StatRow stats={stats} size="large" />
 
           <Panel>
             <PanelHeader
-              title="All categories"
-              subtitle={LIST_SUBTITLE}
+              title={t("All categories")}
+              subtitle={t(LIST_SUBTITLE)}
               action={
                 <div className="flex flex-none items-center gap-2">
                   {/* The other half of the pair: a limit is set per category,
                       so the two screens link rather than merge. */}
-                  <Link href={BUDGETS_PATH} className="btn btn-ghost text-note">
-                    Budgets
-                  </Link>
+                  <Link href={BUDGETS_PATH} className="btn btn-ghost text-note">{t("Budgets")}</Link>
                   <AddCategoryButton />
                 </div>
               }
@@ -70,22 +71,20 @@ export default async function CategoriesPage() {
 }
 
 /** An empty list is a real answer here; an unreachable API is not the same one. */
-function CategoryList({
+async function CategoryList({
   rows,
   error,
 }: {
   readonly rows: readonly CategoryRow[];
   readonly error: string;
 }) {
+  const t = await getT();
   if (error) {
     return <PanelNotice tone="expense">{error}</PanelNotice>;
   }
   if (rows.length === 0) {
     return (
-      <PanelNotice action={<AddCategoryButton />}>
-        This workspace has no categories yet. Add the first one to file a
-        transaction against it.
-      </PanelNotice>
+      <PanelNotice action={<AddCategoryButton />}>{t("This workspace has no categories yet. Add the first one to file a transaction against it.")}</PanelNotice>
     );
   }
 

@@ -12,10 +12,14 @@ import {
   nextDueDate,
   todayInJakarta,
 } from "@/lib/dates";
-import { formatBalance, formatFigure, formatMoney } from "@/lib/format";
+import {
+  DEFAULT_CURRENCY,
+  formatBalance,
+  formatFigure,
+  formatMoney,
+} from "@/lib/format";
 import {
   CASH_META,
-  CURRENCY_ORDER,
   WALLET_KIND_ORDER,
 } from "@/lib/wallet-fields";
 import type {
@@ -28,6 +32,9 @@ import type {
   WalletSummary,
   WalletSummaryRow,
 } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
+import { errorText } from "@/lib/auth/form-state";
 
 /**
  * The wallets screen, served from `ledgerline-backend`.
@@ -53,11 +60,11 @@ const KIND_LABEL: Readonly<Record<WalletKind, string>> = {
   cash: "Cash",
 };
 
-function walletMeta(wallet: WalletRecord): string {
+function walletMeta(t: Translate, wallet: WalletRecord): string {
   if (wallet.reference) {
-    return `${KIND_LABEL[wallet.kind]} · ${wallet.reference}`;
+    return `${t(KIND_LABEL[wallet.kind])} · ${wallet.reference}`;
   }
-  return wallet.kind === "cash" ? CASH_META : KIND_LABEL[wallet.kind];
+  return wallet.kind === "cash" ? t(CASH_META) : t(KIND_LABEL[wallet.kind]);
 }
 
 /** The day the balance was last stated, as a Jakarta calendar day. */
@@ -74,18 +81,18 @@ function updatedOn(wallet: WalletRecord): string {
  * stated 7 days ago" — rather than calling the result an update. A wallet nothing
  * has touched since says only its age, because there is no second figure to name.
  */
-function walletSub(wallet: WalletRecord, today: string): string {
+function walletSub(t: Translate, wallet: WalletRecord, today: string): string {
   if (wallet.creditLimit !== null && wallet.dueDay !== null) {
     const free = wallet.creditLimit - Math.abs(wallet.currentBalance);
-    const due = formatDayMonth(nextDueDate(wallet.dueDay, today));
-    return `${formatMoney(free, wallet.currency)} of limit free · due ${due}`;
+    const due = formatDayMonth(t, nextDueDate(wallet.dueDay, today));
+    return t("{free} of limit free · due {due}", { free: formatMoney(free, wallet.currency), due });
   }
 
-  const since = formatSince(updatedOn(wallet), today);
+  const since = formatSince(t, updatedOn(wallet), today);
   if (wallet.currentBalance === wallet.balance) {
-    return `Updated ${since}`;
+    return t("Updated {since}", { since });
   }
-  return `From ${formatMoney(wallet.balance, wallet.currency)} stated ${since}`;
+  return t("From {balance} stated {since}", { balance: formatMoney(wallet.balance, wallet.currency), since });
 }
 
 /** Cards carry two fields nothing else does; blank rather than "0" on the rest. */
@@ -101,7 +108,7 @@ function optionalFigure(value: number | null, currency: CurrencyCode): string {
  * reconciliation: the figure would be restated as of now, and every transaction
  * behind it would stop counting even though it is already baked into the number.
  */
-function toDraft(wallet: WalletRecord, today: string): WalletDraft {
+function toDraft(t: Translate, wallet: WalletRecord, today: string): WalletDraft {
   return {
     id: wallet.id,
     name: wallet.name,
@@ -113,21 +120,26 @@ function toDraft(wallet: WalletRecord, today: string): WalletDraft {
     creditLimit: optionalFigure(wallet.creditLimit, wallet.currency),
     dueDay: wallet.dueDay === null ? "" : String(wallet.dueDay),
     includeInTotal: wallet.includeInTotal,
-    updatedSince: formatSince(updatedOn(wallet), today),
+    updatedSince: formatSince(t, updatedOn(wallet), today),
   };
 }
 
-function toCard(wallet: WalletRecord, today: string): WalletCard {
+function toCard(t: Translate, 
+  wallet: WalletRecord,
+  today: string,
+  shares: readonly WalletShare[],
+): WalletCard {
   return {
     id: wallet.id,
     name: wallet.name,
     icon: wallet.icon,
     currency: wallet.currency,
-    meta: walletMeta(wallet),
+    meta: walletMeta(t, wallet),
     balance: formatBalance(wallet.currentBalance, wallet.currency),
-    sub: walletSub(wallet, today),
+    sub: walletSub(t, wallet, today),
     isNegative: wallet.currentBalance < 0,
-    draft: toDraft(wallet, today),
+    color: shares.find((share) => share.id === wallet.id)?.color ?? null,
+    draft: toDraft(t, wallet, today),
   };
 }
 
@@ -150,7 +162,7 @@ const FULL_PERCENT = 100;
  * Shares are rounded to whole percents, so the last one takes whatever the
  * rounding left behind — otherwise the bar stops a pixel or two short.
  */
-function toShares(
+export function toShares(
   assets: readonly WalletRecord[],
   held: number,
 ): readonly WalletShare[] {
@@ -169,8 +181,10 @@ function toShares(
     return {
       id: wallet.id,
       label: wallet.name,
+      value: formatMoney(wallet.currentBalance, wallet.currency),
+      percent: `${percent}%`,
       width: `${percent}%`,
-      step: RAMP_STEPS[index % RAMP_STEPS.length],
+      color: RAMP_STEPS[index % RAMP_STEPS.length],
     };
   });
 }
@@ -180,13 +194,13 @@ function toShares(
  * state. Both come off `/wallets/overview`, which sums them in the database —
  * one grouped read cannot disagree with itself the way two sums here could.
  */
-function toRows(overview: WalletOverviewRecord): readonly WalletSummaryRow[] {
+function toRows(t: Translate, overview: WalletOverviewRecord): readonly WalletSummaryRow[] {
   const rows: WalletSummaryRow[] = [];
 
   if (overview.owedOnCards !== 0) {
     rows.push({
       id: "row-owed",
-      label: "Owed on cards",
+      label: t("Owed on cards"),
       value: formatBalance(overview.owedOnCards, overview.baseCurrency),
       tone: "expense",
     });
@@ -198,7 +212,7 @@ function toRows(overview: WalletOverviewRecord): readonly WalletSummaryRow[] {
   if (overview.overdrawn !== 0) {
     rows.push({
       id: "row-overdrawn",
-      label: overdrawnLabel(overview.overdrawnWallets),
+      label: overdrawnLabel(t, overview.overdrawnWallets),
       value: formatBalance(overview.overdrawn, overview.baseCurrency),
       tone: "expense",
     });
@@ -207,7 +221,7 @@ function toRows(overview: WalletOverviewRecord): readonly WalletSummaryRow[] {
   for (const held of overview.heldByCurrency) {
     rows.push({
       id: `row-held-${held.currency}`,
-      label: `Held in ${held.currency}`,
+      label: t("Held in {currency}", { currency: held.currency }),
       value: formatBalance(held.amount, held.currency),
       tone: "text",
     });
@@ -217,20 +231,20 @@ function toRows(overview: WalletOverviewRecord): readonly WalletSummaryRow[] {
 }
 
 /** "Overdrawn" / "Overdrawn on 2 wallets" — the count only earns its words past one. */
-function overdrawnLabel(count: number): string {
-  return count > 1 ? `Overdrawn on ${count} wallets` : "Overdrawn";
+function overdrawnLabel(t: Translate, count: number): string {
+  return count > 1 ? t("Overdrawn on {count} wallets", { count }) : t("Overdrawn");
 }
 
-function accountsLine(count: number, base: CurrencyCode): string {
+function accountsLine(t: Translate, count: number, base: CurrencyCode): string {
   if (count === 0) {
-    return `Nothing counted towards a ${base} total yet`;
+    return t("Nothing counted towards a {base} total yet", { base });
   }
-  const noun = count === 1 ? "account" : "accounts";
-  return `Across ${count} ${base} ${noun}`;
+  const noun = count === 1 ? t("account") : t("accounts");
+  return t("Across {count} {base} {noun}", { count, base, noun });
 }
 
 /** Which wallets the bar is drawn from: what the headline total is made of. */
-function countedAssets(
+export function countedAssets(
   wallets: readonly WalletRecord[],
   base: CurrencyCode,
 ): readonly WalletRecord[] {
@@ -242,7 +256,7 @@ function countedAssets(
   );
 }
 
-function toSummary(
+function toSummary(t: Translate, 
   wallets: readonly WalletRecord[],
   overview: WalletOverviewRecord,
 ): WalletSummary {
@@ -250,9 +264,9 @@ function toSummary(
 
   return {
     total: formatMoney(overview.totalHeld, base),
-    meta: accountsLine(overview.countedWallets, base),
+    meta: accountsLine(t, overview.countedWallets, base),
     shares: toShares(countedAssets(wallets, base), overview.totalHeld),
-    rows: toRows(overview),
+    rows: toRows(t, overview),
   };
 }
 
@@ -267,20 +281,6 @@ export const WALLET_KIND_OPTIONS: readonly {
   label: KIND_LABEL[kind],
 }));
 
-const CURRENCY_LABEL: Readonly<Record<CurrencyCode, string>> = {
-  IDR: "IDR — Rupiah",
-  USD: "USD — US Dollar",
-  SGD: "SGD — Singapore Dollar",
-};
-
-export const WALLET_CURRENCY_OPTIONS: readonly {
-  readonly value: CurrencyCode;
-  readonly label: string;
-}[] = CURRENCY_ORDER.map((code) => ({
-  value: code,
-  label: CURRENCY_LABEL[code],
-}));
-
 /* ── the query ─────────────────────────────────────────────────────────── */
 
 export type WalletsScreen = {
@@ -292,7 +292,7 @@ export type WalletsScreen = {
 
 /** The headline a screen shows when it has nothing to state a total from. */
 const EMPTY_OVERVIEW: WalletOverviewRecord = {
-  baseCurrency: "IDR",
+  baseCurrency: DEFAULT_CURRENCY,
   totalHeld: 0,
   countedWallets: 0,
   owedOnCards: 0,
@@ -301,10 +301,10 @@ const EMPTY_OVERVIEW: WalletOverviewRecord = {
   heldByCurrency: [],
 };
 
-function emptyScreen(error: string): WalletsScreen {
+function emptyScreen(t: Translate, error: string): WalletsScreen {
   return {
     wallets: [],
-    summary: toSummary([], EMPTY_OVERVIEW),
+    summary: toSummary(t, [], EMPTY_OVERVIEW),
     error,
   };
 }
@@ -316,6 +316,7 @@ function emptyScreen(error: string): WalletsScreen {
  * does not count.
  */
 export async function getWalletsScreen(): Promise<WalletsScreen> {
+  const t = await getT();
   const accessToken = await requireAccessToken();
   const [listed, overview] = await Promise.all([
     listWallets(accessToken),
@@ -323,16 +324,17 @@ export async function getWalletsScreen(): Promise<WalletsScreen> {
   ]);
 
   if (!listed.ok) {
-    return emptyScreen(listed.error.message);
+    return emptyScreen(t, errorText(t, listed.error));
   }
   if (!overview.ok) {
-    return emptyScreen(overview.error.message);
+    return emptyScreen(t, errorText(t, overview.error));
   }
 
   const today = todayInJakarta();
+  const summary = toSummary(t, listed.data, overview.data);
   return {
-    wallets: listed.data.map((wallet) => toCard(wallet, today)),
-    summary: toSummary(listed.data, overview.data),
+    wallets: listed.data.map((wallet) => toCard(t, wallet, today, summary.shares)),
+    summary,
     error: "",
   };
 }

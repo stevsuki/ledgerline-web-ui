@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { Metadata } from "next";
 
 import { RemoveRoleButton } from "@/components/roles/remove-role-button";
 import { AppScreen } from "@/components/shell/app-screen";
@@ -15,14 +14,18 @@ import { ACCESS_PAGE_SIZES, ROLE_SORT_COLUMNS, getRoles } from "@/lib/data/acces
 import { PAGE_META } from "@/lib/nav";
 import { readPage, readSize, readSort, readText } from "@/lib/search-params";
 import { cx } from "@/lib/tone";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
 
-export const metadata: Metadata = { title: PAGE_META.roles.title };
+export const generateMetadata = titled(PAGE_META.roles.title);
 
 const BASE_PATH = "/roles";
+const BUILT_IN_LOCK_NOTE = "Built-in roles cannot be deleted";
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_130px_150px_110px_130px] items-center gap-3.5";
+  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_130px_150px_110px_72px] items-center gap-3.5";
 
 export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
+  const t = await getT();
   const params = await props.searchParams;
   const query = readText(params, "q");
   const sort = readSort(params, ROLE_SORT_COLUMNS);
@@ -36,9 +39,8 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
 
   return (
     <AppScreen
-      title={PAGE_META.roles.title}
-      subtitle={PAGE_META.roles.subtitle}
-      maxWidth={1240}
+      title={t(PAGE_META.roles.title)}
+      subtitle={t(PAGE_META.roles.subtitle)}
     >
       <ScreenStack>
         <Panel>
@@ -49,50 +51,48 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
             <SearchInput
               id="role-search"
               name="q"
-              label="Search roles"
-              placeholder="Search role"
+              label={t("Search roles")}
+              placeholder={t("Search role")}
               defaultValue={query}
               className="min-w-[220px] flex-1"
             />
             <FilterSubmit />
             <Link href="/roles/new" className="btn btn-primary h-[38px]">
-              <Icon name="plus" size={15} />
-              Add new role
-            </Link>
+              <Icon name="plus" size={15} />{t("Add new role")}</Link>
           </FilterForm>
 
           <TableScroll minWidth={900}>
             <div className={cx("column-head-access", ROW_GRID)}>
               <SortHeader
                 column="name"
-                label="Role name"
+                label={t("Role name")}
                 sort={sort}
                 basePath={BASE_PATH}
                 params={params}
               />
-              <span>Description</span>
+              <span>{t("Description")}</span>
               <SortHeader
                 column="user_count"
-                label="Members"
+                label={t("Members")}
                 sort={sort}
                 basePath={BASE_PATH}
                 params={params}
               />
               <SortHeader
                 column="updated_at"
-                label="Last updated"
+                label={t("Last updated")}
                 sort={sort}
                 basePath={BASE_PATH}
                 params={params}
               />
               <SortHeader
                 column="is_system"
-                label="Type"
+                label={t("Type")}
                 sort={sort}
                 basePath={BASE_PATH}
                 params={params}
               />
-              <span className="text-right">Action</span>
+              <span className="text-right">{t("Action")}</span>
             </div>
 
             <ul>
@@ -117,18 +117,22 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
                   </span>
                   <span>
                     <Tag variant={role.isSystem ? "accent" : "neutral"}>
-                      {role.isSystem ? "Built-in" : "Custom"}
+                      {role.isSystem ? t("Built-in") : t("Custom")}
                     </Tag>
                   </span>
                   <div className="flex justify-end gap-1.5">
                     <Link
                       href={`/roles/${role.id}`}
-                      className="btn btn-secondary text-note"
+                      className="btn btn-icon btn-row"
+                      aria-label={t("Edit {name}", { name: role.name })}
+                      title={t("Edit")}
                     >
-                      Edit
+                      <Icon name="pencil" size={14} />
                     </Link>
                     {/* A built-in role is what every account falls back to; the backend refuses to delete one. */}
-                    {role.isSystem ? null : (
+                    {role.isSystem ? (
+                      <LockedRemoveButton name={role.name} />
+                    ) : (
                       <RemoveRoleButton id={role.id} name={role.name} />
                     )}
                   </div>
@@ -140,7 +144,7 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
           {error ? <PanelNotice tone="expense">{error}</PanelNotice> : null}
 
           {isEmpty && !error ? (
-            <PanelNotice>No roles match this search.</PanelNotice>
+            <PanelNotice>{t("No roles match this search.")}</PanelNotice>
           ) : null}
 
           <PaginationBar
@@ -154,5 +158,25 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
         </Panel>
       </ScreenStack>
     </AppScreen>
+  );
+}
+
+/**
+ * Where a built-in role's remove button would be: the same square, disabled,
+ * so the Edit buttons above and below stay in one column and the reason is a
+ * tooltip away rather than a gap.
+ */
+async function LockedRemoveButton({ name }: { readonly name: string }) {
+  const t = await getT();
+  return (
+    <button
+      type="button"
+      className="btn btn-icon btn-row btn-remove"
+      disabled
+      title={t(BUILT_IN_LOCK_NOTE)}
+      aria-label={`${name}: ${t(BUILT_IN_LOCK_NOTE)}`}
+    >
+      <Icon name="x" size={14} />
+    </button>
   );
 }

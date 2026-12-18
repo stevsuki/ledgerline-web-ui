@@ -21,6 +21,7 @@ import {
 } from "@/lib/auth/form-state";
 import { requireAccessToken } from "@/lib/auth/session";
 import { PERMISSION_ACTIONS, type PermissionAction } from "@/types/access";
+import { getT } from "@/lib/i18n/server";
 
 /** Every mutation the access screens perform. */
 
@@ -45,6 +46,7 @@ export async function saveUserAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, ACCESS_FIELD.id);
   const email = text(formData, ACCESS_FIELD.email);
   const fullName = text(formData, ACCESS_FIELD.fullName);
@@ -66,14 +68,14 @@ export async function saveUserAction(
       });
 
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   revalidatePath(USERS_PATH);
   return noticeState(
     id
-      ? `${result.data.fullName} updated.`
-      : `${result.data.fullName} can sign in now.`,
+      ? t("{fullName} updated.", { fullName: result.data.fullName })
+      : t("{fullName} can sign in now.", { fullName: result.data.fullName }),
   );
 }
 
@@ -120,6 +122,7 @@ export async function saveRoleAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, ACCESS_FIELD.id);
   const name = text(formData, ACCESS_FIELD.name);
   const description = text(formData, ACCESS_FIELD.description);
@@ -148,7 +151,7 @@ export async function saveRoleAction(
     : await createRole(accessToken, { name, description, icon, permissions });
 
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   revalidatePath(ROLES_PATH);

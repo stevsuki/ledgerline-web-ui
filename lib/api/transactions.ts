@@ -1,5 +1,6 @@
 import {
   apiRequest,
+  apiStream,
   withParsed,
   withQuery,
   withoutData,
@@ -20,6 +21,9 @@ import type { CategoryKind, CurrencyCode } from "@/types/ledger";
  */
 
 const TRANSACTIONS = "/transactions";
+
+const FREQUENT = `${TRANSACTIONS}/frequent`;
+const EXPORT = `${TRANSACTIONS}/export`;
 
 /** The two directions a transaction runs; the same pair a category is. */
 const TX_TYPE_ORDER: readonly CategoryKind[] = ["expense", "income"];
@@ -188,7 +192,8 @@ function parseList(raw: unknown): TransactionListRecord {
 
 /* ── reads ─────────────────────────────────────────────────────────────── */
 
-export type TransactionListQuery = {
+/** What narrows the ledger — the same for the list and for the file. */
+export type TransactionFilterQuery = {
   readonly search: string;
   /** A category id, or "" for every category. */
   readonly category: string;
@@ -198,9 +203,23 @@ export type TransactionListQuery = {
   /** RFC3339, or "" for no bound. */
   readonly occurredFrom: string;
   readonly occurredTo: string;
+};
+
+export type TransactionListQuery = TransactionFilterQuery & {
   readonly page: number;
   readonly perPage: number;
 };
+
+function filterParams(query: TransactionFilterQuery): Record<string, string> {
+  return {
+    search: query.search,
+    category: query.category,
+    wallet: query.wallet,
+    type: query.type,
+    occurred_from: query.occurredFrom,
+    occurred_to: query.occurredTo,
+  };
+}
 
 /**
  * GET /transactions — the day-grouped list and its summary, paged. The meta
@@ -212,12 +231,7 @@ export async function listTransactions(
 ): Promise<ApiResult<TransactionListRecord>> {
   const result = await apiRequest({
     path: withQuery(TRANSACTIONS, {
-      search: query.search,
-      category: query.category,
-      wallet: query.wallet,
-      type: query.type,
-      occurred_from: query.occurredFrom,
-      occurred_to: query.occurredTo,
+      ...filterParams(query),
       page: query.page,
       per_page: query.perPage,
     }),
@@ -225,6 +239,35 @@ export async function listTransactions(
     accessToken,
   });
   return result.ok ? { ...result, data: parseList(result.data) } : result;
+}
+
+/** GET /transactions/frequent — what this account records again and again. */
+export async function listFrequentTransactions(
+  accessToken: string,
+): Promise<ApiResult<readonly TransactionItemRecord[]>> {
+  const result = await apiRequest({
+    path: FREQUENT,
+    method: "GET",
+    accessToken,
+  });
+  return result.ok ? { ...result, data: parseItems(result.data) } : result;
+}
+
+export const EXPORT_FORMATS = ["csv", "xlsx", "pdf"] as const;
+
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+/** GET /transactions/export — the raw response, body and all. */
+export async function streamTransactionExport(
+  accessToken: string,
+  query: TransactionFilterQuery,
+  format: ExportFormat,
+): Promise<Response | null> {
+  return apiStream({
+    path: withQuery(EXPORT, { ...filterParams(query), format }),
+    method: "GET",
+    accessToken,
+  });
 }
 
 /* ── writes ────────────────────────────────────────────────────────────── */
@@ -346,6 +389,11 @@ export type TransactionOverviewRecord = {
   readonly previous: TransactionPeriodRecord;
   /** Rows outside the base currency, counted but never added in. */
   readonly otherEntries: number;
+  /**
+   * What this month's transfers did to the wallets the headline counts. They are
+   * neither income nor expense, so `net` leaves them out.
+   */
+  readonly transferNet: number;
 };
 
 /** One bar. The backend sends the period it starts on; the label is written here. */
@@ -437,6 +485,7 @@ function parseOverview(raw: unknown): TransactionOverviewRecord | null {
     current: parsePeriod(raw.current),
     previous: parsePeriod(raw.previous),
     otherEntries: figure(raw, "other_entries"),
+    transferNet: figure(raw, "transfer_net"),
   };
 }
 

@@ -9,6 +9,7 @@ import {
   requestPasswordOtp,
   resetPassword,
   verifyPasswordOtp,
+  verifyTwoFactor,
 } from "@/lib/api/auth";
 import { FIELD, OTP_VALIDITY_LABEL } from "@/lib/auth/fields";
 import {
@@ -17,15 +18,28 @@ import {
   noticeState,
   type AuthFormState,
 } from "@/lib/auth/form-state";
-import { resetStepHref, safeReturnPath, signInHref } from "@/lib/auth/routes";
 import {
+  TWO_FACTOR_PATH,
+  resetStepHref,
+  safeReturnPath,
+  signInHref,
+} from "@/lib/auth/routes";
+import {
+  clearChallenge,
   clearResetGrant,
   endSession,
+  readChallenge,
   readResetGrant,
+  readTrustedDevice,
+  saveChallenge,
   saveResetGrant,
+  saveTrustedDevice,
   startSession,
 } from "@/lib/auth/session";
+import { parseCurrency } from "@/lib/wallet-fields";
 import type { ApiErrorCode } from "@/types/api";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
 
 /** Every auth mutation the UI can perform. */
 
@@ -52,19 +66,88 @@ export async function signInAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const email = text(formData, FIELD.email);
+  const persistent = formData.get(FIELD.remember) === CHECKED;
+  const returnTo = safeReturnPath(text(formData, FIELD.returnTo));
+
   const result = await login({
     email,
     password: secret(formData, FIELD.password),
+    trustedDeviceToken: await readTrustedDevice(),
   });
 
   if (!result.ok) {
-    return failureState(result.error, { [FIELD.email]: email });
+    return failureState(t, result.error, { [FIELD.email]: email });
   }
 
-  await startSession(result.data, formData.get(FIELD.remember) === CHECKED);
+  if (result.data.kind === "two-factor") {
+    await saveChallenge(
+      { token: result.data.challengeToken, persistent, returnTo },
+      result.data.expiresIn,
+    );
+    redirect(TWO_FACTOR_PATH);
+  }
+
+  await startSession(result.data.tokens, persistent);
   revalidatePath(ROOT_PATH, "layout");
-  redirect(safeReturnPath(text(formData, FIELD.returnTo)));
+  redirect(returnTo);
+}
+
+/* ── sign in, step two: the authenticator or recovery code ─────────────── */
+
+/** On the code card a rejected challenge means "start over", not a lapsed session. */
+const STALE_CHALLENGE: Partial<Readonly<Record<ApiErrorCode, string>>> = {
+  AUTH_TOKEN_EXPIRED: "That sign-in took too long. Enter your password again.",
+  AUTH_TOKEN_INVALID: "That sign-in is no longer valid. Enter your password again.",
+};
+
+export async function verifyTwoFactorAction(
+  _previousState: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const t = await getT();
+  const challenge = await readChallenge();
+  if (!challenge) {
+    redirect(signInHref(undefined, "challenge-expired"));
+  }
+
+  const rememberDevice = formData.get(FIELD.rememberDevice) === CHECKED;
+  const result = await verifyTwoFactor({
+    challengeToken: challenge.token,
+    code: text(formData, FIELD.code),
+    rememberDevice,
+  });
+
+  if (!result.ok) {
+    // A lock or a dead challenge ends this attempt; send them back to the password.
+    if (
+      result.error.code === "AUTH_TOKEN_EXPIRED" ||
+      result.error.code === "AUTH_TOKEN_INVALID" ||
+      result.error.code === "AUTH_ACCOUNT_LOCKED"
+    ) {
+      await clearChallenge();
+    }
+    return failureState(t, result.error, {}, STALE_CHALLENGE);
+  }
+
+  if (result.data.kind !== "signed-in") {
+    return localFailureState(t("Something went wrong. Sign in again."), {});
+  }
+
+  await clearChallenge();
+  if (result.data.trustedDevice) {
+    await saveTrustedDevice(result.data.trustedDevice);
+  }
+  await startSession(result.data.tokens, challenge.persistent);
+  revalidatePath(ROOT_PATH, "layout");
+  redirect(safeReturnPath(challenge.returnTo));
+}
+
+/** "Use a different account" on the code card. */
+export async function cancelTwoFactorAction(): Promise<void> {
+  await clearChallenge();
+  redirect(signInHref());
 }
 
 export async function signOutAction(): Promise<void> {
@@ -79,15 +162,21 @@ export async function registerAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const email = text(formData, FIELD.email);
   const fullName = text(formData, FIELD.fullName);
-  const values = { [FIELD.email]: email, [FIELD.fullName]: fullName };
+  const baseCurrency = parseCurrency(text(formData, FIELD.currency));
+  const values = {
+    [FIELD.email]: email,
+    [FIELD.fullName]: fullName,
+    [FIELD.currency]: baseCurrency,
+  };
 
   // Checked on the server as well as in the browser.
   if (formData.get(FIELD.terms) !== CHECKED) {
     return localFailureState(
-      "You need to accept the terms before an account can be created.",
-      { [FIELD.terms]: "Required." },
+      t("You need to accept the terms before an account can be created."),
+      { [FIELD.terms]: t("Required.") },
       values,
     );
   }
@@ -96,10 +185,11 @@ export async function registerAction(
     email,
     fullName,
     password: secret(formData, FIELD.password),
+    baseCurrency,
   });
 
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   // The backend returns the new user, not a token pair.
@@ -110,28 +200,28 @@ export async function registerAction(
 
 const SEND_INTENT = "send";
 
-async function sendOtpStep(formData: FormData): Promise<AuthFormState> {
+async function sendOtpStep(t: Translate, formData: FormData): Promise<AuthFormState> {
   const email = text(formData, FIELD.email);
   const values = { [FIELD.email]: email };
 
   const result = await requestPasswordOtp(email);
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   return noticeState(
-    `Code sent to ${email}. It expires in ${OTP_VALIDITY_LABEL}.`,
+    t("Code sent to {email}. It expires in {validity}.", { email, validity: t(OTP_VALIDITY_LABEL) }),
     values,
   );
 }
 
-async function verifyOtpStep(formData: FormData): Promise<AuthFormState> {
+async function verifyOtpStep(t: Translate, formData: FormData): Promise<AuthFormState> {
   const email = text(formData, FIELD.email);
   const otp = text(formData, FIELD.otp);
 
   const result = await verifyPasswordOtp({ email, otp });
   if (!result.ok) {
-    return failureState(result.error, {
+    return failureState(t, result.error, {
       [FIELD.email]: email,
       [FIELD.otp]: otp,
     });
@@ -146,10 +236,11 @@ export async function resetRequestAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   if (text(formData, FIELD.intent) === SEND_INTENT) {
-    return sendOtpStep(formData);
+    return sendOtpStep(t, formData);
   }
-  return verifyOtpStep(formData);
+  return verifyOtpStep(t, formData);
 }
 
 /**
@@ -170,20 +261,21 @@ export async function updatePasswordAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const newPassword = secret(formData, FIELD.newPassword);
   const confirmNewPassword = secret(formData, FIELD.confirmNewPassword);
 
   // Caught here rather than at the API.
   if (newPassword !== confirmNewPassword) {
-    return localFailureState("The two passwords do not match.", {
-      [FIELD.confirmNewPassword]: "This does not match the new password.",
+    return localFailureState(t("The two passwords do not match."), {
+      [FIELD.confirmNewPassword]: t("This does not match the new password."),
     });
   }
 
   const resetToken = await readResetGrant();
   if (!resetToken) {
     return localFailureState(
-      "That reset has expired. Request a new code to continue.",
+      t("That reset has expired. Request a new code to continue."),
       {},
     );
   }
@@ -194,7 +286,7 @@ export async function updatePasswordAction(
     confirmNewPassword,
   });
   if (!result.ok) {
-    return failureState(result.error, {}, RESET_GRANT_MESSAGES);
+    return failureState(t, result.error, {}, RESET_GRANT_MESSAGES);
   }
 
   await clearResetGrant();

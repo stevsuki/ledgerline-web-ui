@@ -1,5 +1,6 @@
 import { canReadMenu } from "@/lib/access/menus";
 import { streamAuditExport } from "@/lib/api/audit";
+import { toFileResponse } from "@/lib/api/file-response";
 import { getProfile, readAccessToken } from "@/lib/auth/session";
 import {
   AUDIT_MODULE_VALUES,
@@ -19,9 +20,6 @@ import {
 
 /** The menu code the backend gates this screen behind (migration 000008). */
 const AUDIT_MENU = "audit";
-
-const CSV_CONTENT_TYPE = "text/csv; charset=utf-8";
-const FALLBACK_FILENAME = 'attachment; filename="audit-log.csv"';
 
 function forbidden(): Response {
   // No redirect: a download is not a navigation.
@@ -52,27 +50,9 @@ export async function GET(request: Request): Promise<Response> {
     to: readIsoDate(params, "to"),
   });
 
-  if (!upstream) {
-    console.error("audit export: the API could not be reached");
-    return new Response("Cannot reach the audit service.", { status: 502 });
-  }
-
-  if (!upstream.ok) {
-    // Logged with its status: the sentence the caller sees cannot carry that much.
-    console.error(`audit export: the API answered ${upstream.status}`);
-    return new Response(
-      `The audit service could not produce the export (${upstream.status}).`,
-      { status: upstream.status },
-    );
-  }
-
-  return new Response(upstream.body, {
-    headers: {
-      "Content-Type": upstream.headers.get("content-type") ?? CSV_CONTENT_TYPE,
-      "Content-Disposition":
-        upstream.headers.get("content-disposition") ?? FALLBACK_FILENAME,
-      // An audit export is per-person and per-moment; nothing may hold onto it.
-      "Cache-Control": "no-store",
-    },
+  return toFileResponse(upstream, {
+    service: "audit",
+    contentType: "text/csv; charset=utf-8",
+    filename: "audit-log.csv",
   });
 }

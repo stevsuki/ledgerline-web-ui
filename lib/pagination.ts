@@ -10,8 +10,8 @@ export type Paged<T> = {
   readonly pages: number;
   readonly size: number;
   readonly total: number;
-  /** "1–10 of 14", or "0 of 0" when the filters match nothing. */
-  readonly rangeLabel: string;
+  /** "1–10 of 14", or "0" when the filters match nothing. */
+  readonly range: string;
   readonly numbers: readonly PageNumber[];
   readonly hasPrevious: boolean;
   readonly hasNext: boolean;
@@ -51,9 +51,9 @@ export function paginate<T>(
   const page = Math.min(Math.max(1, requestedPage), pages);
   const from = (page - 1) * size;
   const items = list.slice(from, from + size);
-  const rangeLabel = total
-    ? `${from + 1}–${Math.min(from + size, total)} of ${total}`
-    : "0 of 0";
+  const range = total
+    ? `${from + 1}–${Math.min(from + size, total)}`
+    : "0";
 
   return {
     items,
@@ -61,7 +61,7 @@ export function paginate<T>(
     pages,
     size,
     total,
-    rangeLabel,
+    range,
     numbers: buildNumbers(pages, page),
     hasPrevious: page > 1,
     hasNext: page < pages,
@@ -78,9 +78,9 @@ export function pagedFromTotal<T>(
   const pages = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, requestedPage), pages);
   const from = (page - 1) * size;
-  const rangeLabel = total
-    ? `${from + 1}–${Math.min(from + items.length, total)} of ${total}`
-    : "0 of 0";
+  const range = total
+    ? `${from + 1}–${Math.min(from + items.length, total)}`
+    : "0";
 
   return {
     items,
@@ -88,7 +88,7 @@ export function pagedFromTotal<T>(
     pages,
     size,
     total,
-    rangeLabel,
+    range,
     numbers: buildNumbers(pages, page),
     hasPrevious: page > 1,
     hasNext: page < pages,

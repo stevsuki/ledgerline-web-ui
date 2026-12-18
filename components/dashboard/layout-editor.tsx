@@ -16,6 +16,7 @@ import {
   type WidgetPlacement,
   type WidgetWidth,
 } from "@/lib/dashboard-layout";
+import { getT } from "@/lib/i18n/server";
 
 /**
  * Arranging the dashboard, drawn on the dashboard itself.
@@ -61,7 +62,7 @@ function MoveButton({
 }
 
 /** The bar over a panel while the dashboard is being arranged. */
-export function WidgetEditBar({
+export async function WidgetEditBar({
   placement,
   isFirst,
   isLast,
@@ -70,7 +71,9 @@ export function WidgetEditBar({
   readonly isFirst: boolean;
   readonly isLast: boolean;
 }) {
+  const t = await getT();
   const meta = WIDGET_META[placement.id];
+  const title = t(meta.title);
   const charts = chartChoices(placement.id);
 
   return (
@@ -80,24 +83,24 @@ export function WidgetEditBar({
     >
       <input type="hidden" name={LAYOUT_FIELD.widget} value={placement.id} />
       <span className="text-note min-w-0 flex-1 truncate font-semibold">
-        {meta.title}
+        {title}
       </span>
 
       <MoveButton
         op="earlier"
         icon="arrow-up"
-        label={`Move ${meta.title} earlier`}
+        label={t("Move {title} earlier", { title })}
         disabled={isFirst}
       />
       <MoveButton
         op="later"
         icon="arrow-down"
-        label={`Move ${meta.title} later`}
+        label={t("Move {title} later", { title })}
         disabled={isLast}
       />
 
       {meta.resizable ? (
-        <div className="seg" role="group" aria-label={`${meta.title} width`}>
+        <div className="seg" role="group" aria-label={t("{title} width", { title })}>
           {WIDTHS.map((width) => (
             <button
               key={width}
@@ -107,7 +110,7 @@ export function WidgetEditBar({
               aria-pressed={placement.width === width}
               className="seg-opt"
             >
-              {WIDTH_LABEL[width]}
+              {t(WIDTH_LABEL[width])}
             </button>
           ))}
         </div>
@@ -118,18 +121,16 @@ export function WidgetEditBar({
         name={LAYOUT_FIELD.op}
         value="hide"
         className="btn btn-secondary text-note"
-      >
-        Hide
-      </button>
+      >{t("Hide")}</button>
 
       {charts.length > 0 ? (
         <div className="flex w-full flex-wrap items-center gap-2">
-          <span className="text-meta text-muted">Chart</span>
+          <span className="text-meta text-muted">{t("Chart")}</span>
           {/* Five names outrun a half panel on a phone, so the row scrolls rather than the page. */}
           <div
             className="seg max-w-full overflow-x-auto"
             role="group"
-            aria-label={`${meta.title} chart`}
+            aria-label={t("{title} chart", { title })}
           >
             {charts.map((kind) => (
               <button
@@ -140,7 +141,7 @@ export function WidgetEditBar({
                 aria-pressed={placement.chart === kind}
                 className="seg-opt"
               >
-                {CHART_LABEL[kind]}
+                {t(CHART_LABEL[kind])}
               </button>
             ))}
           </div>
@@ -164,7 +165,7 @@ export function WidgetSlot({
   return (
     // A move remounts the row, which would replay each panel's rise; while
     // arranging, panels hold still.
-    <div className="flex min-w-0 flex-col gap-2 [&_.animate-pop]:animate-none">
+    <div className="flex min-w-0 flex-col gap-2 [&_.animate-pop]:animate-none [&>.panel]:flex-1">
       {editBar}
       {children}
     </div>
@@ -172,7 +173,7 @@ export function WidgetSlot({
 }
 
 /** The way in, and — once in — what is going on and the way back out. */
-export function LayoutToolbar({
+export async function LayoutToolbar({
   editing,
   editHref,
   doneHref,
@@ -181,13 +182,18 @@ export function LayoutToolbar({
   readonly editHref: string;
   readonly doneHref: string;
 }) {
+  const t = await getT();
   if (!editing) {
     return (
-      <div className="flex justify-end">
-        <Link href={editHref} className="btn btn-secondary text-note">
-          <Icon name="pencil" size={14} />
-          Customise
-        </Link>
+      // A quiet link rather than a boxed control: it is a way into a mode,
+      // not an action on the figures, and a full button over the stat strip
+      // spent a 38px row on it.
+      <div className="-my-1.5 flex justify-end">
+        <Link
+          href={editHref}
+          className="btn btn-ghost text-note text-muted hover:text-text px-2.5"
+        >
+          <Icon name="pencil" size={14} />{t("Customise")}</Link>
       </div>
     );
   }
@@ -195,12 +201,8 @@ export function LayoutToolbar({
   return (
     <div className="border-accent/45 bg-accent/[0.09] flex flex-wrap items-center gap-3 rounded-[var(--radius-panel)] border px-4 py-3">
       <div className="min-w-0 flex-1">
-        <p className="text-row font-semibold">Arranging your dashboard</p>
-        <p className="text-meta text-muted mt-px">
-          Move, resize or hide a panel, or redraw a chart. Each change is saved
-          as you make it, on
-          this browser.
-        </p>
+        <p className="text-row font-semibold">{t("Arranging your dashboard")}</p>
+        <p className="text-meta text-muted mt-px">{t("Move, resize or hide a panel, or redraw a chart. Each change is saved as you make it, on this browser.")}</p>
       </div>
       <form action={changeDashboardLayoutAction}>
         <button
@@ -208,33 +210,28 @@ export function LayoutToolbar({
           name={LAYOUT_FIELD.op}
           value={RESET_OP}
           className="btn btn-secondary text-note"
-        >
-          Reset
-        </button>
+        >{t("Reset")}</button>
       </form>
       <Link href={doneHref} className="btn btn-primary text-note">
-        <Icon name="check" size={14} />
-        Done
-      </Link>
+        <Icon name="check" size={14} />{t("Done")}</Link>
     </div>
   );
 }
 
 /** What was taken off the screen, each with the way back. */
-export function HiddenWidgets({
+export async function HiddenWidgets({
   hidden,
 }: {
   readonly hidden: DashboardLayout;
 }) {
+  const t = await getT();
   if (hidden.length === 0) {
     return null;
   }
 
   return (
     <section className="inset panel-pad" aria-labelledby="hidden-panels">
-      <h2 id="hidden-panels" className="panel-kicker">
-        Hidden panels
-      </h2>
+      <h2 id="hidden-panels" className="panel-kicker">{t("Hidden panels")}</h2>
       <ul className="mt-3 flex flex-wrap gap-2">
         {hidden.map((placement) => (
           <li key={placement.id}>
@@ -251,7 +248,7 @@ export function HiddenWidgets({
                 className="btn btn-secondary text-note"
               >
                 <Icon name="plus" size={14} />
-                {WIDGET_META[placement.id].title}
+                {t(WIDGET_META[placement.id].title)}
               </button>
             </form>
           </li>
@@ -262,15 +259,12 @@ export function HiddenWidgets({
 }
 
 /** Said when every panel has been hidden, so the screen is not just blank. */
-export function EmptyDashboard({ editHref }: { readonly editHref: string }) {
+export async function EmptyDashboard({ editHref }: { readonly editHref: string }) {
+  const t = await getT();
   return (
     <div className="inset panel-pad flex flex-wrap items-center gap-3">
-      <p className="text-row min-w-0 flex-1">
-        All {DASHBOARD_WIDGETS.length} panels are hidden.
-      </p>
-      <Link href={editHref} className="btn btn-secondary text-note">
-        Choose what to show
-        <Icon name="right" size={14} />
+      <p className="text-row min-w-0 flex-1">{t("All {count} panels are hidden.", { count: DASHBOARD_WIDGETS.length })}</p>
+      <Link href={editHref} className="btn btn-secondary text-note">{t("Choose what to show")}<Icon name="right" size={14} />
       </Link>
     </div>
   );

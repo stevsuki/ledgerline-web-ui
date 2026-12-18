@@ -37,6 +37,10 @@ export const PAGE_META = {
     title: "Transactions",
     subtitle: "Every entry in this workspace, newest first",
   },
+  transactionsImport: {
+    title: "Transactions / Import a statement",
+    subtitle: "Read a CSV from your bank or e-wallet, and keep the rows you want",
+  },
   budgets: {
     title: "Budgets",
     subtitle: "What each category is allowed to spend",
@@ -68,9 +72,8 @@ export const PAGE_META = {
   },
   settings: {
     title: "Settings",
-    subtitle: "Profile, security, integrations, export",
+    subtitle: "Profile, security, appearance, export",
   },
-  mobile: { title: "Mobile", subtitle: "PWA screens at 330 × 660" },
   users: {
     title: "User management",
     subtitle: "People with access to this workspace",
@@ -100,12 +103,7 @@ export const NAV_ID = "app-nav";
 export const WORKSPACE = {
   brand: "Ledgerline",
   initial: "L",
-  currency: "IDR",
-  signedInAs: "Rangga Aditama",
-  signedInInitials: "RA",
-  signedInEmail: "rangga@studioaksa.id",
   tagline: "Every rupiah, in one ledger.",
-  today: "Wednesday, 27 August 2026",
 } as const;
 
 /**

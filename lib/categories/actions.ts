@@ -24,6 +24,8 @@ import {
 } from "@/lib/category-fields";
 import { knownIconOrBlank } from "@/lib/api/icon-key";
 import type { CategoryKind } from "@/types/ledger";
+import { getT } from "@/lib/i18n/server";
+import type { Translate } from "@/lib/i18n/translate";
 
 /**
  * The categories screen's mutations, over the live `/categories` endpoints.
@@ -59,14 +61,14 @@ type ReadResult =
       readonly fieldErrors: Readonly<Record<string, string>>;
     };
 
-function readInput(formData: FormData): ReadResult {
+function readInput(t: Translate, formData: FormData): ReadResult {
   const name = text(formData, CATEGORY_FIELD.name);
 
   if (
     name.length < CATEGORY_NAME_MIN_LENGTH ||
     name.length > CATEGORY_NAME_MAX_LENGTH
   ) {
-    return { ok: false, fieldErrors: { [CATEGORY_FIELD.name]: NAME_ERROR } };
+    return { ok: false, fieldErrors: { [CATEGORY_FIELD.name]: t(NAME_ERROR) } };
   }
 
   return {
@@ -102,12 +104,13 @@ export async function saveCategoryAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, CATEGORY_FIELD.id);
   const values = submittedValues(formData);
 
-  const read = readInput(formData);
+  const read = readInput(t, formData);
   if (!read.ok) {
-    return localFailureState(CHECK_FIELDS, read.fieldErrors, values);
+    return localFailureState(t(CHECK_FIELDS), read.fieldErrors, values);
   }
 
   const accessToken = await requireAccessToken();
@@ -116,11 +119,15 @@ export async function saveCategoryAction(
     : await createCategory(accessToken, read.input);
 
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
   revalidateCategories();
-  return noticeState(`${result.data.name} ${id ? "updated" : "added"}.`);
+  return noticeState(
+    id
+      ? t("{name} updated.", { name: result.data.name })
+      : t("{name} added.", { name: result.data.name }),
+  );
 }
 
 export type InlineCategory =
@@ -149,12 +156,13 @@ export async function createCategoryInlineAction(
   rawName: string,
   rawKind: string,
 ): Promise<InlineCategory> {
+  const t = await getT();
   const name = rawName.trim();
   if (
     name.length < CATEGORY_NAME_MIN_LENGTH ||
     name.length > CATEGORY_NAME_MAX_LENGTH
   ) {
-    return { ok: false, error: NAME_ERROR };
+    return { ok: false, error: t(NAME_ERROR) };
   }
 
   const kind = parseCategoryKind(rawKind);
@@ -166,7 +174,7 @@ export async function createCategoryInlineAction(
     color: "",
   });
   if (!result.ok) {
-    return { ok: false, error: failureState(result.error).error };
+    return { ok: false, error: failureState(t, result.error).error };
   }
 
   revalidateCategories();
@@ -179,6 +187,7 @@ export async function createCategoryInlineAction(
  * "" means it went through.
  */
 export async function deleteCategoryAction(id: string): Promise<string> {
+  const t = await getT();
   if (!id) {
     return "";
   }
@@ -186,7 +195,7 @@ export async function deleteCategoryAction(id: string): Promise<string> {
   const accessToken = await requireAccessToken();
   const result = await deleteCategory(accessToken, id);
   if (!result.ok) {
-    return failureState(result.error).error;
+    return failureState(t, result.error).error;
   }
 
   revalidateCategories();

@@ -16,6 +16,8 @@ import {
   type AuditOverview,
 } from "@/types/access";
 import type { ApiResult } from "@/types/api";
+import type { Translate } from "@/lib/i18n/translate";
+import { getT } from "@/lib/i18n/server";
 
 /** The four audit endpoints of `ledgerline-backend`, under `/audit-logs`. */
 
@@ -65,7 +67,7 @@ function toDisplayStamp(createdAt: string): string {
   return `${day}-${month}-${year} ${time.slice(0, 5)}`.trim();
 }
 
-function parseEvent(raw: unknown): AuditEvent | null {
+function parseEvent(t: Translate, raw: unknown): AuditEvent | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -81,7 +83,7 @@ function parseEvent(raw: unknown): AuditEvent | null {
     id,
     time: toDisplayStamp(createdAt),
     actorId: readString(raw, "user_id") ?? "",
-    actor: readString(raw, "user_full_name") ?? "Unknown",
+    actor: readString(raw, "user_full_name") ?? t("Unknown"),
     role: readString(raw, "role_name") ?? "—",
     action: readString(raw, "action") ?? "",
     module: readString(raw, "module") ?? "",
@@ -103,6 +105,7 @@ export async function listAuditLogs(
   accessToken: string,
   query: AuditListQuery,
 ): Promise<ApiResult<AuditPage>> {
+  const t = await getT();
   const path = withQuery(AUDIT_LOGS, {
     ...rangeParams(query),
     sort: query.sort,
@@ -117,7 +120,7 @@ export async function listAuditLogs(
 
   const items = Array.isArray(result.data)
     ? result.data
-        .map(parseEvent)
+        .map((item) => parseEvent(t, item))
         .filter((event): event is AuditEvent => event !== null)
     : [];
 

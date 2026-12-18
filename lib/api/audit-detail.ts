@@ -63,11 +63,15 @@ const SESSION_METHODS: readonly SessionMethod[] = [
   "oauth",
   "biometric",
   "invite",
+  "two_factor",
+  "recovery_code",
+  "trusted_device",
 ];
 
 const FAILED_REASONS: readonly SessionFailedReason[] = [
   "wrong_password",
   "locked",
+  "wrong_2fa_code",
 ];
 
 const RECORD_TYPES: readonly AuditRecordType[] = [
@@ -77,13 +81,16 @@ const RECORD_TYPES: readonly AuditRecordType[] = [
   "budget",
   "recurring",
   "institution",
+  "shared_budget",
+  "category",
+  "transfer",
 ];
 
 const PERMISSIONS = ["create", "read", "update", "delete", "approve"] as const;
 
-const DATA_JOBS: readonly AuditDataJob[] = ["export", "sync"];
+const DATA_JOBS: readonly AuditDataJob[] = ["export", "sync", "import"];
 
-const DATA_FORMATS: readonly AuditDataFormat[] = ["CSV", "PDF"];
+const DATA_FORMATS: readonly AuditDataFormat[] = ["CSV", "PDF", "Excel"];
 
 /* ── one builder per kind ──────────────────────────────────────────────── */
 

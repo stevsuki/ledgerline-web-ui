@@ -1,21 +1,22 @@
-import type { Metadata } from "next";
 
 import { RoleForm } from "@/components/roles/role-form";
 import { AppScreen } from "@/components/shell/app-screen";
 import { defaultRoleIcon } from "@/lib/access/fields";
 import { getPermissionModules } from "@/lib/data/access";
 import { PAGE_META } from "@/lib/nav";
+import { getT } from "@/lib/i18n/server";
+import { titled } from "@/lib/i18n/metadata";
 
-export const metadata: Metadata = { title: "Add new role" };
+export const generateMetadata = titled("Add new role");
 
 export default async function NewRolePage() {
+  const t = await getT();
   const modules = await getPermissionModules();
 
   return (
     <AppScreen
-      title={PAGE_META.roleNew.title}
-      subtitle={PAGE_META.roleNew.subtitle}
-      maxWidth={1240}
+      title={t(PAGE_META.roleNew.title)}
+      subtitle={t(PAGE_META.roleNew.subtitle)}
     >
       <RoleForm
         roleId={null}

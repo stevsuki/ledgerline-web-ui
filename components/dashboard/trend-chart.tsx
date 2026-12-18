@@ -2,138 +2,388 @@
 
 import { useState, type ReactNode } from "react";
 
+import {
+  ChartKindSwitch,
+  useChartKind,
+} from "@/components/dashboard/chart-kind-switch";
+import {
+  ChartTooltip,
+  ChartTooltipRow,
+  ColumnBand,
+} from "@/components/ui/chart-tooltip";
+import { PlotLine, type PeriodPoint } from "@/components/ui/plot-line";
+import { LegendItem, LegendList } from "@/components/ui/primitives";
+import { useColumnHover } from "@/components/ui/use-column-hover";
+import type { TrendBar, TrendData, TrendTick } from "@/lib/data/analytics";
+import { TREND_CHARTS, type TrendChartKind } from "@/lib/dashboard-layout";
 import { MINUS_SIGN } from "@/lib/format";
-import type { TrendBar } from "@/lib/data/analytics";
-import type { TrendChartKind } from "@/lib/dashboard-layout";
 import { cx } from "@/lib/tone";
+import type { Translate } from "@/lib/i18n/translate";
+import { useT } from "@/lib/i18n/client";
 
 const FULL_PERCENT = 100;
+const HALF_PERCENT = 50;
 
-/**
- * Income against expense, in the form its reader chose. Every height and share
- * comes from the server; the form only decides what is drawn from them.
- *
- * Whatever the form, the plot is the same row of columns — one per period, each
- * a hover target with its label underneath — so the tooltip, the band behind
- * the hovered period and the labels never move when the form does. A line or an
- * area is laid over those columns rather than inside them.
- */
-export function TrendChart({
-  bars,
-  kind,
-}: {
-  readonly bars: readonly TrendBar[];
-  readonly kind: TrendChartKind;
-}) {
-  const [hovered, setHovered] = useState<number>(-1);
-  const active = bars[hovered];
+type SeriesId = "income" | "expense";
 
-  /** Keep the tooltip inside the panel, as the artboard's `tipLeft` does. */
-  const tipLeft = Math.max(0, Math.min(74, (hovered / bars.length) * 100 + 3));
+type Series = {
+  readonly id: SeriesId;
+  readonly label: string;
+  readonly fillClass: string;
+  readonly strokeClass: string;
+  /** For the wash under an area, where a gradient stop cannot take a class. */
+  readonly color: string;
+  readonly shareOf: (bar: TrendBar) => number;
+};
 
-  return (
-    <div className="relative mt-3 flex h-[216px] items-end gap-0.5">
-      {bars.map((bar, index) => (
-        <div
-          key={bar.label}
-          onMouseEnter={() => setHovered(index)}
-          onMouseLeave={() => setHovered(-1)}
-          className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 pt-2 transition-colors"
-          style={{
-            background:
-              hovered === index
-                ? "color-mix(in srgb, var(--color-text) 6%, transparent)"
-                : "transparent",
-          }}
-        >
-          <div className="w-full flex-1">{MARKS_BY_KIND[kind](bar)}</div>
-          <span className="text-muted h-4 font-[family-name:var(--font-heading)] text-[11px] leading-4 font-semibold tracking-[0.04em]">
-            {bar.label}
-          </span>
-        </div>
-      ))}
-
-      {HAS_ZERO_LINE[kind] ? (
-        <span
-          aria-hidden="true"
-          className="bg-divider pointer-events-none absolute inset-x-0 top-[calc(0.5rem+(100%-2rem)/2)] h-px"
-        />
-      ) : null}
-
-      {kind === "line" || kind === "area" ? (
-        <TrendLines bars={bars} hovered={hovered} isFilled={kind === "area"} />
-      ) : null}
-
-      {active ? (
-        <div
-          className="overlay-surface bg-bg pointer-events-none absolute -top-1.5 z-5 max-w-full min-w-[140px] px-[11px] py-[9px]"
-          style={{ left: `min(${tipLeft}%, 100% - 140px)` }}
-        >
-          <p className="text-muted mb-1 text-[10px] tracking-[0.1em] uppercase">
-            {active.label}
-          </p>
-          <p className="text-income text-note tabular-nums">
-            + {active.incomeLabel}
-          </p>
-          <p className="text-expense text-note tabular-nums">
-            {MINUS_SIGN} {active.expenseLabel}
-          </p>
-          <p className="text-muted mt-1 text-[11px]">
-            Net {active.isLoss ? `${MINUS_SIGN} ` : ""}
-            {active.netLabel}
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/* ── what one period draws ─────────────────────────────────────────────── */
+const SERIES: readonly Series[] = [
+  {
+    id: "income",
+    label: "Income",
+    fillClass: "bg-income",
+    strokeClass: "stroke-income",
+    color: "var(--color-income)",
+    shareOf: (bar) => bar.incomeShare,
+  },
+  {
+    id: "expense",
+    label: "Expense",
+    fillClass: "bg-expense",
+    strokeClass: "stroke-expense",
+    color: "var(--color-expense)",
+    shareOf: (bar) => bar.expenseShare,
+  },
+];
 
 /** The two forms measured from a line across the middle rather than the floor. */
-const HAS_ZERO_LINE: Readonly<Record<TrendChartKind, boolean>> = {
+const IS_SPLIT: Readonly<Record<TrendChartKind, boolean>> = {
+  area: false,
   bars: false,
   line: false,
-  area: false,
   mirror: true,
   net: true,
 };
 
-const MARKS_BY_KIND: Readonly<
-  Record<TrendChartKind, (bar: TrendBar) => ReactNode>
+/**
+ * Income against expense, in the form its reader chose. Every share comes from
+ * the server; the form only decides what is drawn from them.
+ *
+ * Whatever the form, the plot is the same row of columns — one per period, each
+ * a button that reads its figures out — so the tooltip, the band and the labels
+ * never move when the form does, and a keyboard or a thumb gets what a pointer
+ * does. The marks are laid under those columns rather than inside them.
+ */
+export function TrendChart({
+  data,
+  kind: saved,
+}: {
+  readonly data: TrendData;
+  readonly kind: TrendChartKind;
+}) {
+  const t = useT();
+  const [kind, chooseKind] = useChartKind("trend", saved);
+  const [hidden, setHidden] = useState<SeriesId | null>(null);
+  const hover = useColumnHover();
+
+  const { bars } = data;
+  const active = bars[hover.index];
+  const isNet = kind === "net";
+  const ticks = isNet ? data.netTicks : data.ticks;
+  const shown = SERIES.filter((series) => series.id !== hidden);
+
+  return (
+    <>
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {isNet ? (
+          <LegendList>
+            <LegendItem label={t("Kept")} fillClass="bg-income" />
+            <LegendItem label={t("Overspent")} fillClass="bg-expense" />
+          </LegendList>
+        ) : (
+          <SeriesToggles hidden={hidden} onToggle={setHidden} />
+        )}
+        <ChartKindSwitch
+          kinds={TREND_CHARTS}
+          kind={kind}
+          onChoose={chooseKind}
+          label={t("Income vs expense chart")}
+        />
+      </div>
+
+      <div className="mt-5 flex h-[252px]">
+        <Axis ticks={ticks} kind={kind} />
+        <div
+          className="relative min-w-0 flex-1"
+          onPointerLeave={hover.hide}
+          onBlur={hover.hide}
+        >
+          <Gridlines ticks={ticks} kind={kind} />
+          <ColumnBand
+            index={hover.index}
+            count={bars.length}
+            isOpen={hover.isOpen}
+          />
+          {/* Keyed by form, so each one makes its own entrance. */}
+          <div
+            key={kind}
+            className="pointer-events-none absolute inset-x-0 top-0 bottom-7"
+          >
+            <Marks kind={kind} bars={bars} shown={shown} hover={hover} />
+          </div>
+
+          <div className="absolute inset-0 flex">
+            {bars.map((bar, index) => (
+              <button
+                key={bar.id}
+                type="button"
+                aria-label={describe(t, bar)}
+                onPointerEnter={() => hover.show(index)}
+                onFocus={() => hover.show(index)}
+                className="chart-column"
+              >
+                <span className={cx(bar.isAhead && "opacity-50")}>
+                  {bar.label}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {active ? (
+            <ChartTooltip
+              index={hover.index}
+              count={bars.length}
+              isOpen={hover.isOpen}
+              title={active.title}
+            >
+              <TooltipBody bar={active} />
+            </ChartTooltip>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function describe(t: Translate, bar: TrendBar): string {
+  return bar.isAhead
+    ? t("{title}: not started yet", { title: bar.title })
+    : t("{title}: income {incomeLabel}, expense {expenseLabel}, net {netLabel}", { title: bar.title, incomeLabel: bar.incomeLabel, expenseLabel: bar.expenseLabel, netLabel: bar.netLabel });
+}
+
+function TooltipBody({ bar }: { readonly bar: TrendBar }) {
+  const t = useT();
+  if (bar.isAhead) {
+    return <p className="text-note">{t("Not started yet")}</p>;
+  }
+  return (
+    <>
+      <ChartTooltipRow
+        label={t("Income")}
+        value={bar.incomeLabel}
+        keyClass="bg-income"
+      />
+      <ChartTooltipRow
+        label={t("Expense")}
+        value={bar.expenseLabel}
+        keyClass="bg-expense"
+      />
+      <p className="border-divider text-note mt-1.5 flex justify-between gap-2 border-t pt-1.5">
+        <span className="text-muted">{t("Net")}</span>
+        <span className="font-semibold tabular-nums">{bar.netLabel}</span>
+      </p>
+    </>
+  );
+}
+
+/* ── the legend ────────────────────────────────────────────────────────── */
+
+/** The key, where each name also takes its series off the plot and back. */
+function SeriesToggles({
+  hidden,
+  onToggle,
+}: {
+  readonly hidden: SeriesId | null;
+  readonly onToggle: (next: SeriesId | null) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Series shown")}>
+      {SERIES.map((series) => {
+        const isHidden = hidden === series.id;
+        return (
+          <button
+            key={series.id}
+            type="button"
+            aria-pressed={!isHidden}
+            className="series-toggle"
+            onClick={() => onToggle(isHidden ? null : series.id)}
+          >
+            <span
+              aria-hidden="true"
+              className={cx(
+                "glass-fill size-2.5 flex-none rounded-[3px]",
+                series.fillClass,
+              )}
+            />
+            {t(series.label)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ── the axis ──────────────────────────────────────────────────────────── */
+
+type PlacedTick = {
+  readonly id: string;
+  readonly label: string;
+  readonly bottom: number;
+};
+
+/**
+ * Where each gridline runs. A split plot is two half-height axes back to back,
+ * so it keeps only zero and the top of each: every step of both is a ladder.
+ */
+function placeTicks(
+  ticks: readonly TrendTick[],
+  kind: TrendChartKind,
+): readonly PlacedTick[] {
+  if (!IS_SPLIT[kind]) {
+    return ticks.map((tick) => ({
+      id: tick.id,
+      label: tick.label,
+      bottom: tick.share * FULL_PERCENT,
+    }));
+  }
+  const zero = ticks[0];
+  const top = ticks[ticks.length - 1];
+  if (!zero || !top) {
+    return [];
+  }
+  return [
+    {
+      id: "floor",
+      label: kind === "net" ? `${MINUS_SIGN}${top.label}` : top.label,
+      bottom: 0,
+    },
+    { id: "zero", label: zero.label, bottom: HALF_PERCENT },
+    { id: "top", label: top.label, bottom: FULL_PERCENT },
+  ];
+}
+
+type AxisProps = {
+  readonly ticks: readonly TrendTick[];
+  readonly kind: TrendChartKind;
+};
+
+function Axis({ ticks, kind }: AxisProps) {
+  return (
+    <div aria-hidden="true" className="chart-axis">
+      {placeTicks(ticks, kind).map((tick) => (
+        <span key={tick.id} style={{ bottom: `${tick.bottom}%` }}>
+          {tick.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Gridlines({ ticks, kind }: AxisProps) {
+  return (
+    <div aria-hidden="true" className="chart-grid">
+      {placeTicks(ticks, kind).map((tick) => (
+        <span key={tick.id} style={{ bottom: `${tick.bottom}%` }} />
+      ))}
+    </div>
+  );
+}
+
+/* ── the marks ─────────────────────────────────────────────────────────── */
+
+type MarkProps = {
+  readonly bars: readonly TrendBar[];
+  readonly shown: readonly Series[];
+  readonly hover: { readonly index: number; readonly isOpen: boolean };
+};
+
+function Marks({
+  kind,
+  ...marks
+}: MarkProps & { readonly kind: TrendChartKind }) {
+  if (kind === "area" || kind === "line") {
+    return <TrendLines {...marks} isFilled={kind === "area"} />;
+  }
+  return <Columns {...marks} draw={DRAW_BY_KIND[kind]} />;
+}
+
+type DrawColumn = (bar: TrendBar, shown: readonly Series[]) => ReactNode;
+
+function isShown(shown: readonly Series[], id: SeriesId): boolean {
+  return shown.some((series) => series.id === id);
+}
+
+const DRAW_BY_KIND: Readonly<
+  Record<Exclude<TrendChartKind, "area" | "line">, DrawColumn>
 > = {
-  bars: (bar) => (
-    <div className="flex h-full items-end justify-center gap-[5px]">
-      <Bar height={bar.incomeHeight} className="w-[28%] bg-income" />
-      <Bar height={bar.expenseHeight} className="w-[28%] bg-expense" />
+  bars: (bar, shown) => (
+    <div className="flex h-full items-end justify-center gap-[3px]">
+      {shown.map((series) => (
+        <Bar
+          key={series.id}
+          share={series.shareOf(bar)}
+          fillClass={series.fillClass}
+        />
+      ))}
     </div>
   ),
-  // A line and an area are one mark across every period, drawn by `TrendLines`.
-  line: () => null,
-  area: () => null,
-  mirror: (bar) => (
+  mirror: (bar, shown) => (
     <SplitColumn
-      above={<Bar height={bar.incomeHeight} className="w-[42%] bg-income" />}
+      above={
+        <Bar
+          share={isShown(shown, "income") ? bar.incomeShare : 0}
+          fillClass="bg-income"
+        />
+      }
       below={
-        <Bar isDown height={bar.expenseHeight} className="w-[42%] bg-expense" />
+        <Bar
+          isDown
+          share={isShown(shown, "expense") ? bar.expenseShare : 0}
+          fillClass="bg-expense"
+        />
       }
     />
   ),
   net: (bar) => (
     <SplitColumn
-      above={
-        bar.isLoss ? null : (
-          <Bar height={bar.netHeight} className="w-[46%] bg-income" />
-        )
-      }
-      below={
-        bar.isLoss ? (
-          <Bar isDown height={bar.netHeight} className="w-[46%] bg-expense" />
-        ) : null
-      }
+      above={<Bar share={bar.netShare} fillClass="bg-income" />}
+      below={<Bar isDown share={-bar.netShare} fillClass="bg-expense" />}
     />
   ),
 };
+
+function Columns({
+  bars,
+  shown,
+  hover,
+  draw,
+}: MarkProps & { readonly draw: DrawColumn }) {
+  return (
+    <div className="stagger flex h-full">
+      {bars.map((bar, index) => (
+        <div
+          key={bar.id}
+          className={cx(
+            "chart-mark h-full min-w-0 flex-1 px-1",
+            hover.isOpen && hover.index !== index && "mark-dimmed",
+          )}
+        >
+          {draw(bar, shown)}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** A column cut at the middle: what is above the zero line, and what is below. */
 function SplitColumn({
@@ -145,146 +395,76 @@ function SplitColumn({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-1 items-end justify-center">{above}</div>
-      <div className="flex flex-1 items-start justify-center">{below}</div>
+      <div className="flex min-h-0 flex-1 items-end justify-center">{above}</div>
+      <div className="flex min-h-0 flex-1 items-start justify-center">
+        {below}
+      </div>
     </div>
   );
 }
 
 /** One bar. The round end is the one away from the line it is measured from. */
 function Bar({
-  height,
-  className,
+  share,
+  fillClass,
   isDown = false,
 }: {
-  readonly height: string;
-  readonly className: string;
+  readonly share: number;
+  readonly fillClass: string;
   readonly isDown?: boolean;
 }) {
+  if (share <= 0) {
+    return null;
+  }
   return (
     <div
       className={cx(
-        "glass-fill animate-grow min-w-[11px]",
-        isDown
-          ? "origin-top rounded-t-[3px] rounded-b-[7px]"
-          : "rounded-t-[7px] rounded-b-[3px]",
-        className,
+        "chart-bar glass-fill",
+        isDown ? "chart-bar-down" : undefined,
+        fillClass,
       )}
-      style={{ height }}
+      style={{ height: `${share * FULL_PERCENT}%` }}
     />
   );
 }
 
 /* ── the line and the area ─────────────────────────────────────────────── */
 
-type Series = {
-  readonly id: string;
-  readonly shares: readonly number[];
-  readonly strokeClass: string;
-  readonly fillClass: string;
-  readonly dotClass: string;
-};
-
-/** A period's point sits over the middle of its column. */
-function xOf(index: number, count: number): number {
-  return ((index + 0.5) / count) * FULL_PERCENT;
-}
-
-function yOf(share: number): number {
-  return FULL_PERCENT - share * FULL_PERCENT;
-}
-
-function linePoints(shares: readonly number[]): string {
-  return shares
-    .map((share, index) => `${xOf(index, shares.length)},${yOf(share)}`)
-    .join(" ");
-}
-
-/** The line closed down to the floor at both ends, for the body under it. */
-function areaPoints(shares: readonly number[]): string {
-  const first = xOf(0, shares.length);
-  const last = xOf(shares.length - 1, shares.length);
-  return `${first},${FULL_PERCENT} ${linePoints(shares)} ${last},${FULL_PERCENT}`;
-}
-
 /**
- * Both series as lines over the columns.
- *
- * The SVG is stretched to the plot, so its strokes are told not to scale with
- * it, and the points are not in it at all: a circle in a stretched viewBox is
- * an ellipse, so each is a dot positioned by the same percentages instead.
+ * A period's point sits over the middle of its column, and the line stops at
+ * the period we are in: what follows has not happened.
  */
+function pointsOf(
+  bars: readonly TrendBar[],
+  series: Series,
+): readonly PeriodPoint[] {
+  return bars
+    .map((bar, index) => ({
+      id: bar.id,
+      index,
+      isAhead: bar.isAhead,
+      x: ((index + 0.5) / bars.length) * FULL_PERCENT,
+      y: FULL_PERCENT - series.shareOf(bar) * FULL_PERCENT,
+    }))
+    .filter((point) => !point.isAhead);
+}
+
+/** Both series as curves over the columns. */
 function TrendLines({
   bars,
-  hovered,
+  shown,
+  hover,
   isFilled,
-}: {
-  readonly bars: readonly TrendBar[];
-  readonly hovered: number;
-  readonly isFilled: boolean;
-}) {
-  const series: readonly Series[] = [
-    {
-      id: "income",
-      shares: bars.map((bar) => bar.incomeShare),
-      strokeClass: "stroke-income",
-      fillClass: "fill-income/15",
-      dotClass: "bg-income",
-    },
-    {
-      id: "expense",
-      shares: bars.map((bar) => bar.expenseShare),
-      strokeClass: "stroke-expense",
-      fillClass: "fill-expense/15",
-      dotClass: "bg-expense",
-    },
-  ];
-
-  return (
-    <div className="animate-fade pointer-events-none absolute inset-x-0 top-2 bottom-6">
-      <svg
-        viewBox={`0 0 ${FULL_PERCENT} ${FULL_PERCENT}`}
-        preserveAspectRatio="none"
-        className="size-full overflow-visible"
-        aria-hidden="true"
-      >
-        {series.map((line) => (
-          <g key={line.id}>
-            {isFilled ? (
-              <polygon
-                points={areaPoints(line.shares)}
-                className={line.fillClass}
-              />
-            ) : null}
-            <polyline
-              points={linePoints(line.shares)}
-              fill="none"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-              className={line.strokeClass}
-            />
-          </g>
-        ))}
-      </svg>
-
-      {series.map((line) =>
-        line.shares.map((share, index) => (
-          <span
-            key={`${line.id}-${bars[index]?.label}`}
-            className={cx(
-              "ring-surface absolute -translate-x-1/2 translate-y-1/2 rounded-full ring-2 transition-[width,height] duration-150",
-              hovered === index ? "size-2.5" : "size-2",
-              line.dotClass,
-            )}
-            style={{
-              left: `${xOf(index, line.shares.length)}%`,
-              bottom: `${share * FULL_PERCENT}%`,
-            }}
-          />
-        )),
-      )}
-    </div>
-  );
+}: MarkProps & { readonly isFilled: boolean }) {
+  return shown.map((series) => (
+    <PlotLine
+      key={series.id}
+      color={series.color}
+      strokeClass={series.strokeClass}
+      fillClass={series.fillClass}
+      points={pointsOf(bars, series)}
+      activeIndex={hover.isOpen ? hover.index : -1}
+      isFilled={isFilled}
+    />
+  ));
 }

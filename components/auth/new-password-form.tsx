@@ -12,9 +12,11 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "@/lib/auth/fields";
 import { IDLE_AUTH_STATE } from "@/lib/auth/form-state";
+import { useT } from "@/lib/i18n/client";
 
 /** Leg two of the reset. The grant earned by the OTP is not in this form. */
 export function NewPasswordForm() {
+  const t = useT();
   const [state, formAction, pending] = useActionState(
     updatePasswordAction,
     IDLE_AUTH_STATE,
@@ -27,9 +29,9 @@ export function NewPasswordForm() {
       <TextField
         id="reset-new-password"
         name={FIELD.newPassword}
-        label="New password"
+        label={t("New password")}
         type="password"
-        placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
+        placeholder={t("At least {PASSWORD_MIN_LENGTH} characters", { PASSWORD_MIN_LENGTH })}
         autoComplete="new-password"
         required
         minLength={PASSWORD_MIN_LENGTH}
@@ -39,7 +41,7 @@ export function NewPasswordForm() {
       <TextField
         id="reset-confirm-password"
         name={FIELD.confirmNewPassword}
-        label="Confirm new password"
+        label={t("Confirm new password")}
         type="password"
         autoComplete="new-password"
         required
@@ -48,9 +50,7 @@ export function NewPasswordForm() {
         error={state.fieldErrors[FIELD.confirmNewPassword]}
       />
 
-      <SubmitButton pending={pending} pendingLabel="Updating…">
-        Update password
-      </SubmitButton>
+      <SubmitButton pending={pending} pendingLabel={t("Updating…")}>{t("Update password")}</SubmitButton>
     </form>
   );
 }

@@ -1,3 +1,5 @@
+import type { Translate } from "@/lib/i18n/translate";
+
 /** Two date formats meet in this app and neither converts for free. */
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,13 +16,13 @@ const MONTH_NAMES = [
 
 /** Sunday-first, matching the artboard's week strips. */
 export const WEEKDAYS = [
-  { key: "sun", initial: "S", label: "Sunday" },
-  { key: "mon", initial: "M", label: "Monday" },
-  { key: "tue", initial: "T", label: "Tuesday" },
-  { key: "wed", initial: "W", label: "Wednesday" },
-  { key: "thu", initial: "T", label: "Thursday" },
-  { key: "fri", initial: "F", label: "Friday" },
-  { key: "sat", initial: "S", label: "Saturday" },
+  { key: "sun", label: "Sunday" },
+  { key: "mon", label: "Monday" },
+  { key: "tue", label: "Tuesday" },
+  { key: "wed", label: "Wednesday" },
+  { key: "thu", label: "Thursday" },
+  { key: "fri", label: "Friday" },
+  { key: "sat", label: "Saturday" },
 ] as const;
 
 export type DateRange = { readonly from: string; readonly to: string };
@@ -70,6 +72,26 @@ export function clockTimeOf(timestamp: string): string {
   return Number.isNaN(parsed.getTime()) ? "" : JAKARTA_CLOCK.format(parsed);
 }
 
+/** The workspace keeps Jakarta time, so a typed day and time are stamped in its zone. */
+export const JAKARTA_OFFSET = "+07:00";
+const DEFAULT_TIME = "00:00";
+
+/**
+ * A typed day and time as one RFC3339 stamp.
+ *
+ * A time field has no seconds, and a wallet's balance counts only what came
+ * after the moment it was stated — so an entry recorded in the same minute as
+ * the wallet would land just before it and never move the figure. `exact` is the
+ * moment the form opened on, or the one the entry already had; while the typed
+ * minute is still that one, its seconds are kept.
+ */
+export function stampOf(day: string, time: string, exact = ""): string {
+  if (exact !== "" && isoDayOf(exact) === day && clockTimeOf(exact) === time) {
+    return new Date(exact).toISOString();
+  }
+  return `${day}T${time || DEFAULT_TIME}:00${JAKARTA_OFFSET}`;
+}
+
 export function toIsoDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
@@ -103,8 +125,29 @@ export function shiftMonth(date: Date, months: number): Date {
   return new Date(date.getFullYear(), date.getMonth() + months, 1);
 }
 
-export function monthLabel(date: Date): string {
-  return `${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
+export function monthLabel(t: Translate, date: Date): string {
+  return `${t(MONTH_NAMES[date.getMonth()])} ${date.getFullYear()}`;
+}
+
+/** Each language shortens its own month names, so the short form is a phrase of its own. */
+const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/** "Sep" — a month where its year is said elsewhere. */
+export function monthShort(t: Translate, date: Date): string {
+  return t(MONTH_SHORT[date.getMonth()]);
 }
 
 /** The 42 days a month grid shows: the month, padded out of its neighbours. */
@@ -137,8 +180,8 @@ export function orderRange(a: string, b: string): DateRange {
   return a <= b ? { from: a, to: b } : { from: b, to: a };
 }
 
-function dayAndMonth(date: Date): string {
-  return `${date.getDate()} ${MONTH_NAMES[date.getMonth()].slice(0, 3)}`;
+function dayAndMonth(t: Translate, date: Date): string {
+  return `${date.getDate()} ${monthShort(t, date)}`;
 }
 
 /**
@@ -146,20 +189,25 @@ function dayAndMonth(date: Date): string {
  * the row's own ISO date rather than typed beside it, so a weekday can never
  * disagree with the date it labels.
  */
-export function formatDayHeading(iso: string): string {
+export function formatDayHeading(t: Translate, iso: string): string {
   const date = parseIsoDate(iso);
   if (!date) {
     return iso;
   }
-  return `${WEEKDAYS[date.getDay()].label}, ${date.getDate()} ${MONTH_NAMES[date.getMonth()]}`;
+  return `${t(WEEKDAYS[date.getDay()].label)}, ${date.getDate()} ${t(MONTH_NAMES[date.getMonth()])}`;
 }
 
-function shortDay(iso: string): string {
+function shortDay(t: Translate, iso: string): string {
   const date = parseIsoDate(iso);
   if (!date) {
     return iso;
   }
-  return `${dayAndMonth(date)} ${date.getFullYear()}`;
+  return `${dayAndMonth(t, date)} ${date.getFullYear()}`;
+}
+
+/** "17 Dec 2026" — what a date field prints for the day it holds. */
+export function formatShortDate(t: Translate, iso: string): string {
+  return shortDay(t, iso);
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -168,9 +216,9 @@ const MS_PER_DAY = 86_400_000;
 const RELATIVE_DAY_LIMIT = 30;
 
 /** "18 Sep" — the short day a wallet card prints. */
-export function formatDayMonth(iso: string): string {
+export function formatDayMonth(t: Translate, iso: string): string {
   const date = parseIsoDate(iso);
-  return date ? dayAndMonth(date) : iso;
+  return date ? dayAndMonth(t, date) : iso;
 }
 
 /** Whole days from one ISO day to another; negative when `to` is the earlier. */
@@ -187,7 +235,7 @@ export function daysBetween(fromIso: string, toIso: string): number {
  * "today" / "yesterday" / "6 days ago" / "on 18 Jul". Nothing in the app syncs,
  * so how stale a figure is has to be stated rather than implied.
  */
-export function formatSince(iso: string, todayIso: string): string {
+export function formatSince(t: Translate, iso: string, todayIso: string): string {
   const then = parseIsoDate(iso);
   const today = parseIsoDate(todayIso);
   if (!then || !today) {
@@ -196,12 +244,12 @@ export function formatSince(iso: string, todayIso: string): string {
 
   const days = Math.round((today.getTime() - then.getTime()) / MS_PER_DAY);
   if (days <= 0) {
-    return "today";
+    return t("today");
   }
   if (days === 1) {
-    return "yesterday";
+    return t("yesterday");
   }
-  return days < RELATIVE_DAY_LIMIT ? `${days} days ago` : `on ${formatDayMonth(iso)}`;
+  return days < RELATIVE_DAY_LIMIT ? t("{days} days ago", { days }) : t("on {iso}", { iso: formatDayMonth(t, iso) });
 }
 
 /**
@@ -228,26 +276,26 @@ export function nextDueDate(dueDay: number, todayIso: string): string {
 }
 
 /** What the trigger button and the export summary print. */
-export function formatRangeLabel(range: DateRange, fallback: string): string {
+export function formatRangeLabel(t: Translate, range: DateRange, fallback: string): string {
   if (!range.from && !range.to) {
     return fallback;
   }
   if (range.from && !range.to) {
-    return `From ${shortDay(range.from)}`;
+    return t("From {from}", { from: shortDay(t, range.from) });
   }
   if (!range.from && range.to) {
-    return `Until ${shortDay(range.to)}`;
+    return t("Until {to}", { to: shortDay(t, range.to) });
   }
   if (range.from === range.to) {
-    return shortDay(range.from);
+    return shortDay(t, range.from);
   }
 
   const sameMonth = range.from.slice(0, 7) === range.to.slice(0, 7);
   const start = sameMonth
     ? String(parseIsoDate(range.from)?.getDate() ?? "")
-    : shortDay(range.from);
+    : shortDay(t, range.from);
 
-  return `${start} – ${shortDay(range.to)}`;
+  return `${start} – ${shortDay(t, range.to)}`;
 }
 
 /** The preset names, so a chip can call a range what the segments call it. */
@@ -259,7 +307,7 @@ const PRESET_LABEL: Readonly<Record<RangePresetId, string>> = {
 };
 
 /** The shortest label that is still true, for the filter bar's chip. */
-export function formatRangeChip(
+export function formatRangeChip(t: Translate, 
   range: DateRange,
   todayIso: string,
   fallback: string,
@@ -269,7 +317,7 @@ export function formatRangeChip(
     return fallback;
   }
   if (preset) {
-    return PRESET_LABEL[preset];
+    return t(PRESET_LABEL[preset]);
   }
 
   const start = parseIsoDate(range.from);
@@ -279,16 +327,16 @@ export function formatRangeChip(
     range.from.slice(0, 4) === year && range.to.slice(0, 4) === year;
 
   if (!start || !end || !isThisYear) {
-    return formatRangeLabel(range, fallback);
+    return formatRangeLabel(t, range, fallback);
   }
 
   if (range.from === range.to) {
-    return dayAndMonth(start);
+    return dayAndMonth(t, start);
   }
 
   const sameMonth = range.from.slice(0, 7) === range.to.slice(0, 7);
-  const from = sameMonth ? String(start.getDate()) : dayAndMonth(start);
-  return `${from} – ${dayAndMonth(end)}`;
+  const from = sameMonth ? String(start.getDate()) : dayAndMonth(t, start);
+  return `${from} – ${dayAndMonth(t, end)}`;
 }
 
 /* presets — The four shortcuts that answer most range questions on their own. */

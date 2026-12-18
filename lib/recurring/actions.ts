@@ -17,8 +17,13 @@ import {
 import { requireAccessToken } from "@/lib/auth/session";
 import { parseIsoDate } from "@/lib/dates";
 import { parseFigure } from "@/lib/format";
-import { RECURRING_FIELD, parseFrequency } from "@/lib/recurring-fields";
+import {
+  RECURRING_FIELD,
+  parseFrequency,
+  parseRecordMode,
+} from "@/lib/recurring-fields";
 import { parseCurrency } from "@/lib/wallet-fields";
+import { getT } from "@/lib/i18n/server";
 
 /** The recurring screen's mutations, over the live `/recurring` endpoints. */
 
@@ -35,6 +40,15 @@ const AMOUNT_ERROR = "Enter the amount as a number above zero.";
 const DUE_ERROR = "Pick the date this is next due.";
 const PAID_ON_ERROR = "Pick the date this was paid.";
 
+/** Saving an automatic item that is due today records its payment too. */
+function refreshLedger(): void {
+  revalidatePath(RECURRING_PATH);
+  for (const path of PAYMENT_PATHS) {
+    revalidatePath(path);
+  }
+  revalidatePath("/", "layout");
+}
+
 function text(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -50,6 +64,7 @@ export async function saveRecurringAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, RECURRING_FIELD.id);
   const name = text(formData, RECURRING_FIELD.name);
   const nextDueDate = text(formData, RECURRING_FIELD.nextDueDate);
@@ -62,16 +77,16 @@ export async function saveRecurringAction(
   const amount = readAmount(formData);
   const fieldErrors: Record<string, string> = {};
   if (name === "") {
-    fieldErrors[RECURRING_FIELD.name] = NAME_ERROR;
+    fieldErrors[RECURRING_FIELD.name] = t(NAME_ERROR);
   }
   if (amount === null) {
-    fieldErrors[RECURRING_FIELD.amount] = AMOUNT_ERROR;
+    fieldErrors[RECURRING_FIELD.amount] = t(AMOUNT_ERROR);
   }
   if (!parseIsoDate(nextDueDate)) {
-    fieldErrors[RECURRING_FIELD.nextDueDate] = DUE_ERROR;
+    fieldErrors[RECURRING_FIELD.nextDueDate] = t(DUE_ERROR);
   }
   if (amount === null || Object.keys(fieldErrors).length > 0) {
-    return localFailureState(CHECK_FIELDS, fieldErrors, values);
+    return localFailureState(t(CHECK_FIELDS), fieldErrors, values);
   }
 
   const input = {
@@ -82,6 +97,8 @@ export async function saveRecurringAction(
     frequency: parseFrequency(text(formData, RECURRING_FIELD.frequency)),
     nextDueDate,
     isPaused: formData.get(RECURRING_FIELD.isPaused) !== null,
+    isAutomatic:
+      parseRecordMode(text(formData, RECURRING_FIELD.recordMode)) === "auto",
   };
 
   const accessToken = await requireAccessToken();
@@ -89,15 +106,20 @@ export async function saveRecurringAction(
     ? await updateRecurring(accessToken, id, input)
     : await createRecurring(accessToken, input);
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
-  revalidatePath(RECURRING_PATH);
-  return noticeState(`${result.data.name} ${id ? "updated" : "scheduled"}.`);
+  refreshLedger();
+  return noticeState(
+    id
+      ? t("{name} updated.", { name: result.data.name })
+      : t("{name} scheduled.", { name: result.data.name }),
+  );
 }
 
 /** "" means it went through. */
 export async function deleteRecurringAction(id: string): Promise<string> {
+  const t = await getT();
   if (!id) {
     return "";
   }
@@ -105,7 +127,7 @@ export async function deleteRecurringAction(id: string): Promise<string> {
   const accessToken = await requireAccessToken();
   const result = await deleteRecurring(accessToken, id);
   if (!result.ok) {
-    return failureState(result.error).error;
+    return failureState(t, result.error).error;
   }
 
   revalidatePath(RECURRING_PATH);
@@ -117,6 +139,7 @@ export async function confirmRecurringAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const t = await getT();
   const id = text(formData, RECURRING_FIELD.id);
   const paidOn = text(formData, RECURRING_FIELD.paidOn);
   const values = {
@@ -127,13 +150,13 @@ export async function confirmRecurringAction(
   const amount = readAmount(formData);
   const fieldErrors: Record<string, string> = {};
   if (amount === null) {
-    fieldErrors[RECURRING_FIELD.amount] = AMOUNT_ERROR;
+    fieldErrors[RECURRING_FIELD.amount] = t(AMOUNT_ERROR);
   }
   if (!parseIsoDate(paidOn)) {
-    fieldErrors[RECURRING_FIELD.paidOn] = PAID_ON_ERROR;
+    fieldErrors[RECURRING_FIELD.paidOn] = t(PAID_ON_ERROR);
   }
   if (amount === null || Object.keys(fieldErrors).length > 0) {
-    return localFailureState(CHECK_FIELDS, fieldErrors, values);
+    return localFailureState(t(CHECK_FIELDS), fieldErrors, values);
   }
 
   const accessToken = await requireAccessToken();
@@ -143,13 +166,9 @@ export async function confirmRecurringAction(
     note: text(formData, RECURRING_FIELD.note),
   });
   if (!result.ok) {
-    return failureState(result.error, values);
+    return failureState(t, result.error, values);
   }
 
-  revalidatePath(RECURRING_PATH);
-  for (const path of PAYMENT_PATHS) {
-    revalidatePath(path);
-  }
-  revalidatePath("/", "layout");
-  return noticeState(`${result.data.name} recorded.`);
+  refreshLedger();
+  return noticeState(t("{name} recorded.", { name: result.data.name }));
 }

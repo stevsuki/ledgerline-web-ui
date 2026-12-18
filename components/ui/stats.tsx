@@ -2,8 +2,17 @@ import type { ReactNode } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { Panel } from "@/components/ui/panel";
-import { TEXT_TONE, cx } from "@/lib/tone";
-import type { MiniStat, SummaryStat } from "@/types/ledger";
+import { RollingFigure } from "@/components/ui/rolling-figure";
+import { ShareStrip } from "@/components/ui/share-strip";
+import { BG_TONE, TEXT_TONE, cx } from "@/lib/tone";
+import type {
+  MiniStat,
+  ShareItem,
+  Sparkline,
+  SummaryStat,
+  Tone,
+} from "@/types/ledger";
+import { Phrase } from "@/lib/i18n/client";
 
 /** The auto-fitting stat strip six screens open with. */
 export function StatGrid({
@@ -51,33 +60,136 @@ const STAT_SIZE: Readonly<
   },
 };
 
-/** The dashboard's four headline cards: value, delta and a tone-carrying icon. */
+/** How a tone tints the tile its icon sits in, and the chip its change prints on. */
+const TONE_WASH: Readonly<Record<Tone, string>> = {
+  text: "bg-text/10",
+  muted: "bg-text/[0.07]",
+  income: "bg-income/[0.13]",
+  expense: "bg-expense/[0.13]",
+  warn: "bg-warn/[0.13]",
+  accent: "bg-accent/[0.15]",
+};
+
+const SPARK_STROKE: Readonly<Record<Tone, string>> = {
+  text: "stroke-text",
+  muted: "stroke-muted",
+  income: "stroke-income",
+  expense: "stroke-expense",
+  warn: "stroke-warn",
+  accent: "stroke-accent",
+};
+
+const SPARK_FILL: Readonly<Record<Tone, string>> = {
+  text: "fill-text/10",
+  muted: "fill-muted/10",
+  income: "fill-income/10",
+  expense: "fill-expense/10",
+  warn: "fill-warn/10",
+  accent: "fill-accent/10",
+};
+
+/**
+ * Six months running along the foot of a card. It carries no figure of its own:
+ * the card states the month, the chart below states the rest.
+ */
+function SparkFoot({ spark }: { readonly spark: Sparkline }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative -mx-[22px] mt-auto h-[52px] overflow-hidden rounded-b-[15px]"
+    >
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="chart-reveal absolute inset-0 size-full"
+      >
+        <path d={spark.area} className={SPARK_FILL[spark.tone]} />
+        <path
+          d={spark.line}
+          fill="none"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          className={SPARK_STROKE[spark.tone]}
+        />
+      </svg>
+      <span
+        className={cx("spark-end", BG_TONE[spark.tone])}
+        style={{ left: `${spark.endX}%`, top: `${spark.endY}%` }}
+      />
+    </div>
+  );
+}
+
+/** Which wallets the total is made of, as a caption to the total. */
+function SplitFoot({ split }: { readonly split: readonly ShareItem[] }) {
+  const largest = split.reduce((best, item) =>
+    Number.parseFloat(item.width) > Number.parseFloat(best.width) ? item : best,
+  );
+  return (
+    <div className="mt-auto pt-4 pb-[19px]">
+      <ShareStrip items={split} showKey={false} />
+      <p className="text-meta text-muted mt-2 truncate"><Phrase
+          text="Mostly {label}, {percent}"
+          values={{ label: largest.label, percent: largest.percent }}
+        />
+      </p>
+    </div>
+  );
+}
+
+/** A card with nothing under its figure keeps the padding a foot would bring. */
+function StatFoot({ stat }: { readonly stat: SummaryStat }) {
+  if (stat.split && stat.split.length > 0) {
+    return <SplitFoot split={stat.split} />;
+  }
+  return stat.spark ? (
+    <SparkFoot spark={stat.spark} />
+  ) : (
+    <div className="h-[19px]" />
+  );
+}
+
+/** The dashboard's four headline cards: value, change, and what led up to it. */
 export function SummaryStatCard({ stat }: { readonly stat: SummaryStat }) {
   return (
-    <Panel className="px-[22px] py-[19px]">
-      <div className="flex items-center justify-between">
-        <span className="panel-kicker">{stat.label}</span>
-        <Icon name={stat.icon} size={15} className={TEXT_TONE[stat.iconTone]} />
+    <Panel className="panel-live flex flex-col px-[22px] pt-[17px]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="panel-kicker min-w-0 truncate">{stat.label}</span>
+        <span
+          className={cx(
+            "grid size-7 flex-none place-items-center rounded-[9px]",
+            TONE_WASH[stat.iconTone],
+            TEXT_TONE[stat.iconTone],
+          )}
+        >
+          <Icon name={stat.icon} size={14} />
+        </span>
       </div>
       <p
         className={cx(
-          "text-stat mt-3 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums",
+          "text-stat mt-2 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums",
           TEXT_TONE[stat.valueTone],
         )}
       >
-        {stat.value}
+        <RollingFigure value={stat.value} />
       </p>
-      <p className="text-meta text-muted mt-1.5 flex items-center gap-1.5">
+      <p className="text-meta text-muted mt-2 mb-1 flex min-h-[20px] items-center gap-1.5">
         <span
           className={cx(
-            "font-[family-name:var(--font-heading)] font-semibold",
+            "rounded-full px-[7px] py-px font-[family-name:var(--font-heading)] font-semibold tabular-nums",
+            TONE_WASH[stat.deltaTone],
             TEXT_TONE[stat.deltaTone],
           )}
         >
           {stat.delta}
         </span>
-        <span>{stat.deltaNote}</span>
+        <span className="min-w-0 truncate" title={stat.deltaNote}>
+          {stat.deltaNote}
+        </span>
       </p>
+      <StatFoot stat={stat} />
     </Panel>
   );
 }
@@ -92,7 +204,7 @@ export function StatCard({
   const shape = STAT_SIZE[size];
 
   return (
-    <Panel className={shape.pad}>
+    <Panel className={cx("panel-live", shape.pad)}>
       <span className="panel-kicker">{stat.label}</span>
       <p
         className={cx(
@@ -101,7 +213,7 @@ export function StatCard({
           TEXT_TONE[stat.tone],
         )}
       >
-        {stat.value}
+        <RollingFigure value={stat.value} />
       </p>
       {stat.note ? (
         <p className={cx("text-meta text-muted", shape.note)}>{stat.note}</p>

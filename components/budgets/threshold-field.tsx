@@ -8,14 +8,17 @@ import {
   THRESHOLD_PRESETS,
 } from "@/lib/budget-fields";
 import {
+  formatMoney,
   formatPercent,
-  formatRupiah,
   maskDigits,
   parseFigure,
   parsePercent,
 } from "@/lib/format";
 import { applyMask } from "@/lib/input-mask";
 import { cx } from "@/lib/tone";
+import type { CurrencyCode } from "@/types/ledger";
+import type { Translate } from "@/lib/i18n/translate";
+import { useT } from "@/lib/i18n/client";
 
 /**
  * "Notify me at" — three one-tap thresholds and a way past them.
@@ -37,6 +40,7 @@ export function ThresholdField({
   defaultThreshold,
   defaultIsCustom,
   limitText,
+  currency,
   carriedOver,
   error,
 }: {
@@ -45,10 +49,12 @@ export function ThresholdField({
   readonly defaultIsCustom: boolean;
   /** What the limit field currently holds, so the note can price the alert. */
   readonly limitText: string;
+  readonly currency: CurrencyCode;
   /** What a rollover budget carried into this cycle; 0 when it carried nothing. */
   readonly carriedOver: number;
   readonly error?: string;
 }) {
+  const t = useT();
   const groupId = useId();
   const customId = `${groupId}-custom`;
   const noteId = `${groupId}-note`;
@@ -61,7 +67,7 @@ export function ThresholdField({
 
   return (
     <fieldset className="field">
-      <legend>Notify me at</legend>
+      <legend>{t("Notify me at")}</legend>
 
       <div className="seg w-full">
         {THRESHOLD_PRESETS.map((ratio) => {
@@ -92,7 +98,7 @@ export function ThresholdField({
             onChange={() => setCustom(true)}
             aria-controls={isCustom ? customId : undefined}
           />
-          {CUSTOM_LABEL}
+          {t(CUSTOM_LABEL)}
         </label>
       </div>
 
@@ -114,7 +120,7 @@ export function ThresholdField({
             maxLength={PERCENT_DIGITS}
             inputMode="numeric"
             autoComplete="off"
-            aria-label="Custom alert threshold, in percent"
+            aria-label={t("Custom alert threshold, in percent")}
             aria-invalid={error ? true : undefined}
             aria-describedby={noteId}
             placeholder="85"
@@ -128,7 +134,7 @@ export function ThresholdField({
         id={noteId}
         className={cx("text-meta mt-1.5", error ? "text-expense" : "text-muted")}
       >
-        {error ?? alertNote(threshold, limitText, carriedOver)}
+        {error ?? alertNote(t, threshold, limitText, currency, carriedOver)}
       </p>
     </fieldset>
   );
@@ -144,24 +150,25 @@ export function ThresholdField({
  * figure the alert will not fire on — and it would be wrong only in the cycles
  * where rollover is doing something, which is the worst time to be wrong.
  */
-function alertNote(
+function alertNote(t: Translate, 
   threshold: string,
   limitText: string,
+  currency: CurrencyCode,
   carriedOver: number,
 ): string {
   const ratio = parsePercent(threshold);
-  const limit = parseFigure(limitText, "IDR");
+  const limit = parseFigure(limitText, currency);
 
   if (ratio === null) {
-    return "A whole percentage between 1 and 100.";
+    return t("A whole percentage between 1 and 100.");
   }
   if (limit === null || limit <= 0) {
-    return `Alerts once ${formatPercent(ratio)} of the limit is spent.`;
+    return t("Alerts once {ratio} of the limit is spent.", { ratio: formatPercent(ratio) });
   }
 
   const spendable = limit + carriedOver;
-  const note = `Alerts at ${formatRupiah(Math.round(spendable * ratio))} of ${formatRupiah(spendable)}.`;
+  const note = t("Alerts at {spendable} of {spendable2}.", { spendable: formatMoney(Math.round(spendable * ratio), currency), spendable2: formatMoney(spendable, currency) });
   return carriedOver > 0
-    ? `${note} ${formatRupiah(carriedOver)} rolled over into this cycle.`
+    ? t("{note} {carriedOver} rolled over into this cycle.", { note, carriedOver: formatMoney(carriedOver, currency) })
     : note;
 }
