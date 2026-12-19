@@ -508,6 +508,7 @@ Keep it this short. Adding one is a decision, not a detail.
 | `ChartKindSwitch` / `useChartKind` | changes a chart's form at once and saves it behind the change |
 | `ComparisonChart` | the insights columns' tooltip, and the legend that lifts one category |
 | `ShareStrip` | pointing at a part or its name dims the rest |
+| `SparkFoot` | the six-month line under a dashboard stat card reads out the month under the pointer |
 | `PointerGlow` | one listener that tells the `.panel-live` under the pointer where it is |
 | `CategoryChart` | hover links a slice or tile to its key row and reads it out |
 | `AppChromeProvider` | the shell's shared state — whether the transaction sheet is open, the entry it is editing, and the toast with its timed dismissal |

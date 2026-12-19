@@ -57,6 +57,10 @@ export const PAGE_META = {
     title: "Goals",
     subtitle: "Targets you are putting money aside for",
   },
+  debts: {
+    title: "Debts",
+    subtitle: "Money you borrowed or lent, and what is still owed",
+  },
   recurring: {
     title: "Recurring",
     subtitle: "Payments that come round on a schedule",
@@ -68,7 +72,7 @@ export const PAGE_META = {
   },
   reminders: {
     title: "Reminders",
-    subtitle: "Bills coming due and budgets near their limit",
+    subtitle: "Bills and debts coming due, and budgets near their limit",
   },
   settings: {
     title: "Settings",

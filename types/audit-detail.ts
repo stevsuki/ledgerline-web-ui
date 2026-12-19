@@ -42,7 +42,8 @@ export type AuditRecordType =
   | "institution"
   | "shared_budget"
   | "category"
-  | "transfer";
+  | "transfer"
+  | "debt";
 
 export type AuditDataJob = "export" | "sync" | "import";
 

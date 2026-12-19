@@ -272,6 +272,19 @@ export type Sparkline = {
   readonly endX: number;
   readonly endY: number;
   readonly tone: Tone;
+  /** Each month the line passes through, for the card to read out on hover. */
+  readonly points: readonly SparkPoint[];
+};
+
+/** One month on a sparkline: where it sits in the 100×100 box, and what it was. */
+export type SparkPoint = {
+  readonly id: string;
+  /** "Oktober 2026". */
+  readonly title: string;
+  /** The month's figure, already formatted. */
+  readonly value: string;
+  readonly x: number;
+  readonly y: number;
 };
 
 /** One part of a whole, named and priced: a wallet, a budget, a category. */

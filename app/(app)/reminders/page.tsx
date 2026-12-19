@@ -51,7 +51,12 @@ export default async function RemindersPage() {
               alerts={screen.goalAlerts}
               empty={t("No goal has been reached or fallen behind.")}
             />
-            <p className="text-meta text-muted px-1">{t("Reminders are read from your schedule, budgets and goals each time you open the app. Nothing is sent by email or message.")}</p>
+            <AlertPanel
+              title={t("Debts")}
+              alerts={screen.debtAlerts}
+              empty={t("No debt comes due in this window.")}
+            />
+            <p className="text-meta text-muted px-1">{t("Reminders are read from your schedule, budgets, goals and debts each time you open the app. Nothing is sent by email or message.")}</p>
           </div>
         </SplitGrid>
       </ScreenStack>

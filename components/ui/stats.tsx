@@ -4,11 +4,11 @@ import { Icon } from "@/components/ui/icon";
 import { Panel } from "@/components/ui/panel";
 import { RollingFigure } from "@/components/ui/rolling-figure";
 import { ShareStrip } from "@/components/ui/share-strip";
-import { BG_TONE, TEXT_TONE, cx } from "@/lib/tone";
+import { SparkFoot } from "@/components/ui/spark-foot";
+import { TEXT_TONE, cx } from "@/lib/tone";
 import type {
   MiniStat,
   ShareItem,
-  Sparkline,
   SummaryStat,
   Tone,
 } from "@/types/ledger";
@@ -69,58 +69,6 @@ const TONE_WASH: Readonly<Record<Tone, string>> = {
   warn: "bg-warn/[0.13]",
   accent: "bg-accent/[0.15]",
 };
-
-const SPARK_STROKE: Readonly<Record<Tone, string>> = {
-  text: "stroke-text",
-  muted: "stroke-muted",
-  income: "stroke-income",
-  expense: "stroke-expense",
-  warn: "stroke-warn",
-  accent: "stroke-accent",
-};
-
-const SPARK_FILL: Readonly<Record<Tone, string>> = {
-  text: "fill-text/10",
-  muted: "fill-muted/10",
-  income: "fill-income/10",
-  expense: "fill-expense/10",
-  warn: "fill-warn/10",
-  accent: "fill-accent/10",
-};
-
-/**
- * Six months running along the foot of a card. It carries no figure of its own:
- * the card states the month, the chart below states the rest.
- */
-function SparkFoot({ spark }: { readonly spark: Sparkline }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="relative -mx-[22px] mt-auto h-[52px] overflow-hidden rounded-b-[15px]"
-    >
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="chart-reveal absolute inset-0 size-full"
-      >
-        <path d={spark.area} className={SPARK_FILL[spark.tone]} />
-        <path
-          d={spark.line}
-          fill="none"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-          className={SPARK_STROKE[spark.tone]}
-        />
-      </svg>
-      <span
-        className={cx("spark-end", BG_TONE[spark.tone])}
-        style={{ left: `${spark.endX}%`, top: `${spark.endY}%` }}
-      />
-    </div>
-  );
-}
 
 /** Which wallets the total is made of, as a caption to the total. */
 function SplitFoot({ split }: { readonly split: readonly ShareItem[] }) {

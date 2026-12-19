@@ -27,6 +27,8 @@ import {
   type SetupStep,
 } from "@/lib/data/analytics";
 import { getBudgetsPreview, type BudgetRow } from "@/lib/data/budgets";
+import { getDebtWidget, type DebtWidget } from "@/lib/data/debts";
+import { requireProfile } from "@/lib/auth/session";
 import {
   DASHBOARD_LAYOUT_COOKIE,
   categoryChartOf,
@@ -46,7 +48,7 @@ import {
   type RecentTransactions,
 } from "@/lib/data/transactions";
 import { PAGE_META } from "@/lib/nav";
-import { BG_TONE, cx } from "@/lib/tone";
+import { BG_TONE, TEXT_TONE, cx } from "@/lib/tone";
 import type { TrendMode } from "@/types/ledger";
 import { getT } from "@/lib/i18n/server";
 import { titled } from "@/lib/i18n/metadata";
@@ -88,6 +90,7 @@ type WidgetData = {
   readonly screen: DashboardScreen;
   readonly recent: RecentTransactions;
   readonly budgets: readonly BudgetRow[];
+  readonly debts: DebtWidget;
   readonly mode: TrendMode;
   readonly editing: boolean;
   /** The form each chart panel is drawn in, as its reader left it. */
@@ -105,6 +108,7 @@ const WIDGET_BY_ID: Readonly<
   ),
   recent: ({ recent }) => <RecentWidget recent={recent} />,
   budgets: ({ budgets }) => <BudgetsWidget budgets={budgets} />,
+  debts: ({ debts }) => <DebtsWidget debts={debts} />,
 };
 
 /**
@@ -133,12 +137,15 @@ export default async function DashboardPage(
   const layout = parseLayout(store.get(DASHBOARD_LAYOUT_COOKIE)?.value);
   const shown = visibleWidgets(layout);
   const showsBudgets = shown.some((placement) => placement.id === "budgets");
+  const showsDebts = shown.some((placement) => placement.id === "debts");
+  const { menus } = await requireProfile();
 
-  const [screen, recent, budgets] = await Promise.all([
+  const [screen, recent, budgets, debts] = await Promise.all([
     getDashboardScreen(mode),
     getRecentTransactions(),
     // A hidden panel is not worth its request.
     showsBudgets ? getBudgetsPreview() : NO_BUDGETS,
+    showsDebts ? getDebtWidget(menus) : NO_DEBTS,
   ]);
 
   // Read last, because what is left to set up is partly what was just read.
@@ -148,6 +155,7 @@ export default async function DashboardPage(
     screen,
     recent,
     budgets,
+    debts,
     mode,
     editing,
     trendChart: trendChartOf(layout),
@@ -183,6 +191,7 @@ export default async function DashboardPage(
 }
 
 const NO_BUDGETS: readonly BudgetRow[] = [];
+const NO_DEBTS: DebtWidget = { allowed: false, stats: [], upcoming: [], isEmpty: true, error: "" };
 
 /** One row of the arrangement: a panel alone, or two halves side by side. */
 function WidgetRow({
@@ -312,6 +321,67 @@ async function BudgetsWidget({ budgets }: { readonly budgets: readonly BudgetRow
             />
           ))}
         </div>
+      )}
+    </Panel>
+  );
+}
+
+/**
+ * What is owed either way, and the dated debts nearest their due date. A role
+ * that may not read the debts menu is told so rather than shown a request it
+ * would be refused.
+ */
+async function DebtsWidget({ debts }: { readonly debts: DebtWidget }) {
+  const t = await getT();
+  return (
+    <Panel>
+      <PanelHeader
+        title={t("Debts")}
+        action={
+          debts.allowed ? (
+            <Link href="/debts" className="btn btn-ghost text-note">{t("Manage")}</Link>
+          ) : null
+        }
+      />
+      {!debts.allowed ? (
+        <PanelNotice>{t("Your role cannot see debts.")}</PanelNotice>
+      ) : debts.error ? (
+        <PanelNotice tone="expense">{debts.error}</PanelNotice>
+      ) : debts.isEmpty ? (
+        <PanelNotice
+          action={
+            <Link href="/debts" className="btn btn-secondary text-note">{t("Record a debt")}<Icon name="right" size={14} />
+            </Link>
+          }
+        >{t("Nothing borrowed or lent right now.")}</PanelNotice>
+      ) : (
+        <>
+          <dl className="panel-pad-x grid grid-cols-3 gap-3 py-4">
+            {debts.stats.map((stat) => (
+              <div key={stat.id} className="min-w-0">
+                <dt className="text-muted text-[10.5px] font-semibold tracking-[0.12em] uppercase">{stat.label}</dt>
+                <dd className={cx("mt-1 truncate text-[15px] font-semibold tabular-nums", TEXT_TONE[stat.tone])}>{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {debts.upcoming.length === 0 ? (
+            <p className="panel-pad-x text-meta text-muted pb-5">{t("No debt has a due date set.")}</p>
+          ) : (
+            <ul>
+              {debts.upcoming.map((row) => (
+                <li key={row.id} className="panel-row flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-row truncate">{row.counterparty}</p>
+                    <p className={cx("text-meta mt-px", TEXT_TONE[row.statusTone])}>
+                      {`${row.direction === "payable" ? t("You owe") : t("Owed to you")} · ${row.status}`}
+                    </p>
+                  </div>
+                  <span className="text-row flex-none font-semibold tabular-nums">{row.outstanding}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </Panel>
   );

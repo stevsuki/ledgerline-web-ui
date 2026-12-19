@@ -2,6 +2,7 @@ import { apiRequest, withParsed, withQuery } from "@/lib/api/client";
 import { knownIconOrBlank } from "@/lib/api/icon-key";
 import { isRecord, readBoolean, readEnum, readNumber, readString } from "@/lib/api/parse";
 import { colorOrBlank } from "@/lib/category-fields";
+import { DEBT_DIRECTIONS, type DebtDirection } from "@/lib/debt-fields";
 import { GOAL_STATUSES, type GoalStatus } from "@/lib/goal-fields";
 import type { IconKey } from "@/lib/icon-choice";
 import { RECURRING_FREQUENCIES, type RecurringFrequency } from "@/lib/recurring-fields";
@@ -58,6 +59,17 @@ export type GoalReminderRecord = {
   readonly targetDate: string;
 };
 
+export type DebtReminderRecord = {
+  readonly debtId: string;
+  readonly direction: DebtDirection;
+  readonly counterparty: string;
+  readonly outstanding: number;
+  readonly currency: CurrencyCode;
+  readonly dueDate: string;
+  /** Negative when overdue. */
+  readonly daysLeft: number;
+};
+
 export type RemindersRecord = {
   readonly horizonDays: number;
   readonly budgetDaysLeft: number;
@@ -65,6 +77,7 @@ export type RemindersRecord = {
   readonly bills: readonly BillReminderRecord[];
   readonly budgetAlerts: readonly BudgetAlertRecord[];
   readonly goals: readonly GoalReminderRecord[];
+  readonly debts: readonly DebtReminderRecord[];
 };
 
 function readCount(raw: Record<string, unknown>, key: string): number {
@@ -145,6 +158,23 @@ function parseGoal(raw: Record<string, unknown>): GoalReminderRecord | null {
   };
 }
 
+function parseDebt(raw: Record<string, unknown>): DebtReminderRecord | null {
+  const debtId = readString(raw, "debt_id");
+  const dueDate = readString(raw, "due_date");
+  if (!debtId || !dueDate) {
+    return null;
+  }
+  return {
+    debtId,
+    direction: readEnum(raw, "direction", DEBT_DIRECTIONS, "payable"),
+    counterparty: readString(raw, "counterparty") ?? "",
+    outstanding: readCount(raw, "outstanding"),
+    currency: readEnum(raw, "currency", CURRENCY_ORDER, "IDR"),
+    dueDate,
+    daysLeft: readCount(raw, "days_left"),
+  };
+}
+
 function parseReminders(raw: unknown): RemindersRecord | null {
   if (!isRecord(raw)) {
     return null;
@@ -156,6 +186,7 @@ function parseReminders(raw: unknown): RemindersRecord | null {
     bills: parseList(raw.bills, parseBill),
     budgetAlerts: parseList(raw.budget_alerts, parseAlert),
     goals: parseList(raw.goals, parseGoal),
+    debts: parseList(raw.debts, parseDebt),
   };
 }
 

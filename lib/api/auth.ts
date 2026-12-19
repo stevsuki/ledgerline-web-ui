@@ -328,6 +328,9 @@ export async function forgetTrustedDevices(
   );
 }
 
+/** Under the 25 seconds Vercel gives the proxy to start answering. */
+const REFRESH_TIMEOUT_MS = 20_000;
+
 /** POST /auth/refresh */
 export async function refreshTokens(
   refreshToken: string,
@@ -336,6 +339,7 @@ export async function refreshTokens(
     path: `${AUTH}/refresh`,
     method: "POST",
     body: { refresh_token: refreshToken },
+    timeoutMs: REFRESH_TIMEOUT_MS,
   });
   return withParsed(result, parseTokens);
 }

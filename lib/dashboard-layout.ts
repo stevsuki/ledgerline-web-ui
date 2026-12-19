@@ -18,6 +18,7 @@ export const DASHBOARD_WIDGETS = [
   "categories",
   "recent",
   "budgets",
+  "debts",
 ] as const;
 
 export type WidgetId = (typeof DASHBOARD_WIDGETS)[number];
@@ -55,6 +56,7 @@ const CHARTS_BY_WIDGET: Readonly<Record<WidgetId, readonly ChartKind[]>> = {
   categories: CATEGORY_CHARTS,
   recent: [],
   budgets: [],
+  debts: [],
 };
 
 /** The forms a panel can be drawn in; empty for a panel that is not a chart. */
@@ -100,6 +102,7 @@ export const WIDGET_META: Readonly<Record<WidgetId, WidgetMeta>> = {
     resizable: true,
   },
   budgets: { title: "Budgets", defaultWidth: "half", resizable: true },
+  debts: { title: "Debts", defaultWidth: "half", resizable: true },
 };
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = DASHBOARD_WIDGETS.map(

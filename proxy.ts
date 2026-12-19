@@ -15,6 +15,7 @@ import {
   isPublicPath,
   signInHref,
 } from "@/lib/auth/routes";
+import { isSessionRefused, wakingResponse } from "@/lib/auth/waking";
 import type { AuthTokens } from "@/types/auth";
 
 /** The gate in front of every route. */
@@ -79,6 +80,10 @@ async function renewSession(
 
   const renewed = await refreshTokens(refreshToken);
   if (!renewed.ok) {
+    // An API that did not answer says nothing about the session, so keep it.
+    if (!isSessionRefused(renewed.error)) {
+      return isPublic ? NextResponse.next() : wakingResponse(request);
+    }
     return clearSession(
       isPublic
         ? NextResponse.next()

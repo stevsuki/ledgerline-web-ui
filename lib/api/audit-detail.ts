@@ -84,6 +84,7 @@ const RECORD_TYPES: readonly AuditRecordType[] = [
   "shared_budget",
   "category",
   "transfer",
+  "debt",
 ];
 
 const PERMISSIONS = ["create", "read", "update", "delete", "approve"] as const;

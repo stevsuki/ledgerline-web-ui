@@ -144,6 +144,22 @@ const MESSAGE_BY_CODE: Partial<Readonly<Record<ApiErrorCode, string>>> = {
   // what the goal holds, which is the figure the person needs to correct it.
   GOAL_CONTRIBUTION_NOT_FOUND: "That entry was already removed. Reload the page.",
 
+  /* the debt editor */
+  DEBT_NOT_FOUND: "That debt no longer exists. Reload the page.",
+  DEBT_INVALID_DATA: CHECK_FIELDS,
+  DEBT_INVALID_DIRECTION: "Pick whether you borrowed or lent this money.",
+  DEBT_INVALID_WALLET: "Pick one of your own wallets.",
+  DEBT_INVALID_AMOUNT: "Enter the amount as a number above zero.",
+  DEBT_INVALID_DATE: "A due date or a payment cannot come before the debt itself.",
+  DEBT_CURRENCY_LOCKED:
+    "This debt already has payments in its currency. Pick a wallet in the same currency.",
+  DEBT_PAYMENT_CURRENCY_MISMATCH:
+    "That wallet is kept in another currency than this debt. Pick one in the same currency.",
+  DEBT_PAYMENT_NOT_FOUND: "That payment was already removed. Reload the page.",
+  // DEBT_OVERPAID and DEBT_AMOUNT_BELOW_PAID are deliberately absent: the
+  // backend's message names what is still owed, or already paid, which is the
+  // figure the person needs to correct it.
+
   /* the shared budget */
   SHARED_BUDGET_NOT_FOUND:
     "That shared budget no longer exists, or you are no longer on it. Reload the page.",

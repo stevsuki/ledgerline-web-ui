@@ -2,6 +2,7 @@ import {
   fetchReminders,
   type BillReminderRecord,
   type BudgetAlertRecord,
+  type DebtReminderRecord,
   type GoalReminderRecord,
   type RemindersRecord,
 } from "@/lib/api/reminders";
@@ -149,12 +150,39 @@ function toBillReminder(t: Translate, record: BillReminderRecord): Reminder {
   };
 }
 
+function debtTitle(t: Translate, record: DebtReminderRecord): string {
+  const when = dueState(t, record.daysLeft).toLowerCase();
+  const name = record.counterparty;
+  if (record.daysLeft < 0) {
+    return record.direction === "payable"
+      ? t("Your debt to {name} is {when}", { name, when })
+      : t("{name}'s loan from you is {when}", { name, when });
+  }
+  return record.direction === "payable"
+    ? t("Repay {name} {when}", { name, when })
+    : t("{name} is due to pay you back {when}", { name, when });
+}
+
+function toDebtAlert(t: Translate, record: DebtReminderRecord): BudgetAlert {
+  return {
+    id: `debt-${record.debtId}`,
+    icon: "lucide:handshake",
+    tone: record.daysLeft < 0 ? "expense" : record.daysLeft <= IMMINENT_DAYS ? "warn" : "text",
+    title: debtTitle(t, record),
+    meta: t("{outstanding} left · due {date}", {
+      outstanding: formatMoney(record.outstanding, record.currency),
+      date: formatDayMonth(t, record.dueDate),
+    }),
+  };
+}
+
 /* ── the screen ────────────────────────────────────────────────────────── */
 
 export type RemindersScreen = {
   readonly bills: readonly Bill[];
   readonly budgetAlerts: readonly BudgetAlert[];
   readonly goalAlerts: readonly BudgetAlert[];
+  readonly debtAlerts: readonly BudgetAlert[];
   readonly horizonDays: number;
   readonly subtitle: string;
   readonly error: string;
@@ -182,6 +210,7 @@ export async function getRemindersScreen(): Promise<RemindersScreen> {
       bills: [],
       budgetAlerts: [],
       goalAlerts: [],
+      debtAlerts: [],
       horizonDays: 0,
       subtitle: t("Your reminders could not be read"),
       error: errorText(t, result.error),
@@ -193,6 +222,7 @@ export async function getRemindersScreen(): Promise<RemindersScreen> {
     bills: reminders.bills.map((item) => toBill(t, item)),
     budgetAlerts: reminders.budgetAlerts.map((record) => toBudgetAlert(t, record, reminders)),
     goalAlerts: reminders.goals.map((item) => toGoalAlert(t, item)),
+    debtAlerts: reminders.debts.map((item) => toDebtAlert(t, item)),
     horizonDays: reminders.horizonDays,
     subtitle: subtitleOf(t, reminders),
     error: "",
@@ -203,8 +233,8 @@ export async function getRemindersScreen(): Promise<RemindersScreen> {
 
 /**
  * The few items most worth a glance, most urgent first: overdue bills, budgets
- * over their limit, bills due within a week, budgets at their threshold, then
- * goals. A role that may not read the reminders menu gets an empty bell rather
+ * and debts, budgets over their limit, bills and debts due within a week,
+ * budgets at their threshold, then goals. A role that may not read the reminders menu gets an empty bell rather
  * than a request it would be refused.
  */
 export async function getNotifications(
@@ -230,10 +260,17 @@ export async function getNotifications(
   const over = reminders.budgetAlerts.filter((record) => record.isOver);
   const near = reminders.budgetAlerts.filter((record) => !record.isOver);
 
+  const lateDebts = reminders.debts.filter((debt) => debt.daysLeft < 0);
+  const soonDebts = reminders.debts.filter(
+    (debt) => debt.daysLeft >= 0 && debt.daysLeft <= IMMINENT_DAYS,
+  );
+
   return [
     ...overdue.map((item) => toBillReminder(t, item)),
+    ...lateDebts.map((item) => toDebtAlert(t, item)),
     ...over.map(alert),
     ...soon.map((item) => toBillReminder(t, item)),
+    ...soonDebts.map((item) => toDebtAlert(t, item)),
     ...near.map(alert),
     ...reminders.goals.map((item) => toGoalAlert(t, item)),
   ].slice(0, BELL_LIMIT);

@@ -33,6 +33,8 @@ export type ApiRequest = {
   readonly method: "GET" | "POST" | "PATCH" | "DELETE";
   readonly body?: Readonly<Record<string, unknown>>;
   readonly accessToken?: string;
+  /** Give up after this long; left off, the host decides. */
+  readonly timeoutMs?: number;
 };
 
 function buildHeaders(request: ApiRequest): Headers {
@@ -54,6 +56,9 @@ async function send(request: ApiRequest): Promise<Response | null> {
       body: request.body ? JSON.stringify(request.body) : undefined,
       // Auth answers are per-user and short-lived; they are never reused.
       cache: "no-store",
+      signal: request.timeoutMs
+        ? AbortSignal.timeout(request.timeoutMs)
+        : undefined,
     });
   } catch {
     return null;

@@ -13,6 +13,7 @@ const PATH_BY_CODE: Readonly<Record<string, string>> = {
   categories: "/categories",
   goals: "/goals",
   recurring: "/recurring",
+  debts: "/debts",
   insights: "/insights",
   shared: "/shared",
   reminders: "/reminders",
@@ -124,6 +125,7 @@ const MENU_CATALOGUE: readonly PermissionModule[] = [
   // Until the migration adds the row, `/auth/me` returns no such menu and the
   // rail cannot show it.
   { id: "b0000000-0000-0000-0000-000000000015", code: "categories", label: "Categories", icon: "tag" },
+  { id: "b0000000-0000-0000-0000-000000000016", code: "debts", label: "Debts", icon: "lucide:handshake" },
 ];
 
 /** Every page of the tree, groups unwrapped, in display order. */

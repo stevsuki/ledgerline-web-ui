@@ -1438,6 +1438,33 @@ html[data-theme="light"] {
     translate: -100% -50%;
   }
 
+  /* The month a pointer is reading on a sparkline: a hairline, a dot, a figure. */
+  .spark-guide {
+    position: absolute;
+    inset-block: 0;
+    width: 1px;
+    translate: -50% 0;
+    background: color-mix(in srgb, var(--color-text) 14%, transparent);
+    pointer-events: none;
+  }
+
+  .spark-dot {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    translate: -50% -50%;
+    box-shadow: 0 0 0 2px var(--color-surface);
+    pointer-events: none;
+  }
+
+  .chart-tip.spark-tip {
+    top: auto;
+    bottom: calc(100% + 6px);
+    padding: 7px 10px;
+    transition-property: opacity, transform, left;
+  }
+
   /* One whole in parts, each its own block with the ground showing between them. */
   .share-strip {
     display: flex;

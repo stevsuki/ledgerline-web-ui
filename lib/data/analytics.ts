@@ -16,7 +16,7 @@ import {
 } from "@/lib/api/wallets";
 import { requireAccessToken } from "@/lib/auth/session";
 import { RAMP_STEPS, colorOrBlank } from "@/lib/category-fields";
-import { smoothAreaPath, smoothPath, type PlotPoint } from "@/lib/curve";
+import { smoothAreaPath, smoothPath } from "@/lib/curve";
 import {
   addDays,
   isoDayOf,
@@ -42,6 +42,7 @@ import type { ApiResult } from "@/types/api";
 import type {
   CurrencyCode,
   ColorKey,
+  SparkPoint,
   Sparkline,
   SummaryStat,
   Tone,
@@ -538,17 +539,32 @@ const SPARK_TOP = 12;
 const SPARK_FLOOR = 88;
 const MIN_SPARK_POINTS = 2;
 
+/** One month of a sparkline: when it began, its figure, and how to print it. */
+type SparkMonth = {
+  readonly start: string;
+  readonly value: number;
+  readonly label: string;
+};
+
 /** Six monthly figures as a line in a 100×100 box, or nothing to draw yet. */
-function toSpark(values: readonly number[], tone: Tone): Sparkline | undefined {
+function toSpark(
+  t: Translate,
+  months: readonly SparkMonth[],
+  tone: Tone,
+): Sparkline | undefined {
+  const values = months.map((month) => month.value);
   const recorded = values.filter((value) => value !== 0).length;
   if (recorded < MIN_SPARK_POINTS) {
     return undefined;
   }
   const lowest = Math.min(0, ...values);
   const range = Math.max(...values) - lowest;
-  const points: readonly PlotPoint[] = values.map((value, index) => ({
-    x: (index / (values.length - 1)) * FULL_PERCENT,
-    y: SPARK_FLOOR - shareOf(value - lowest, range) * (SPARK_FLOOR - SPARK_TOP),
+  const points: readonly SparkPoint[] = months.map((month, index) => ({
+    id: month.start,
+    title: monthLabel(t, new Date(month.start)),
+    value: month.label,
+    x: (index / (months.length - 1)) * FULL_PERCENT,
+    y: SPARK_FLOOR - shareOf(month.value - lowest, range) * (SPARK_FLOOR - SPARK_TOP),
   }));
   const end = points[points.length - 1];
   return {
@@ -557,6 +573,7 @@ function toSpark(values: readonly number[], tone: Tone): Sparkline | undefined {
     endX: end.x,
     endY: end.y,
     tone,
+    points,
   };
 }
 
@@ -566,11 +583,27 @@ type Sparks = {
   readonly saved?: Sparkline;
 };
 
-function sparksOf(points: readonly TrendPointRecord[]): Sparks {
+function sparksOf(
+  t: Translate,
+  points: readonly TrendPointRecord[],
+  base: CurrencyCode,
+): Sparks {
+  const monthsOf = (
+    valueOf: (point: TrendPointRecord) => number,
+    format: (value: number, currency: CurrencyCode) => string,
+  ): readonly SparkMonth[] =>
+    points.map((point) => {
+      const value = valueOf(point);
+      return { start: point.start, value, label: format(value, base) };
+    });
   return {
-    income: toSpark(points.map((point) => point.moneyIn), "income"),
-    expense: toSpark(points.map((point) => -point.moneyOut), "expense"),
-    saved: toSpark(points.map((point) => point.moneyIn + point.moneyOut), "accent"),
+    income: toSpark(t, monthsOf((point) => point.moneyIn, formatMoney), "income"),
+    expense: toSpark(t, monthsOf((point) => -point.moneyOut, formatMoney), "expense"),
+    saved: toSpark(
+      t,
+      monthsOf((point) => point.moneyIn + point.moneyOut, formatBalance),
+      "accent",
+    ),
   };
 }
 
@@ -666,7 +699,9 @@ export async function getDashboardScreen(mode: TrendMode): Promise<DashboardScre
       monthStartIso,
     );
     const { baseCurrency, totalHeld } = walletOverview.data;
-    const sparks = sparksOf(monthly.ok ? monthly.data.points : []);
+    const sparks = monthly.ok
+      ? sparksOf(t, monthly.data.points, monthly.data.baseCurrency)
+      : {};
     stats = [
       {
         ...balanceStat(t, totalHeld, overview.data, blocked),

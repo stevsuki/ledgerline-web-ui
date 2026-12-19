@@ -34,6 +34,7 @@ export const AUDIT_MODULES = [
   "auth",
   "budgets",
   "data_export",
+  "debts",
   "insights",
   "recurring",
   "roles",
