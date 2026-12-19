@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import { AppChromeProvider } from "@/components/shell/app-chrome";
 import { LanguagePicker } from "@/components/shell/language-control";
+import { ScreenAura } from "@/components/shell/screen-aura";
+import { hueStyle } from "@/lib/hue";
 import { getT } from "@/lib/i18n/server";
 
 /** The auth routes sit outside the app shell — no rail, no header. */
@@ -15,6 +17,7 @@ export default async function AuthLayout({
   return (
     <AppChromeProvider>
       <div className="app-ground flex min-h-dvh flex-col items-center justify-center gap-6 p-4 sm:p-6">
+        <ScreenAura style={hueStyle("c6")} isPinned />
         <main className="animate-fade w-full max-w-[400px]">{children}</main>
 
         <nav className="text-muted flex flex-wrap justify-center gap-4 text-note">

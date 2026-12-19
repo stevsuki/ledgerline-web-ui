@@ -43,6 +43,7 @@ export default async function SettingsPage() {
 
   return (
     <AppScreen
+      page="settings"
       title={t(PAGE_META.settings.title)}
       subtitle={t(PAGE_META.settings.subtitle)}
     >

@@ -46,7 +46,7 @@ export default async function RecurringPage(
   );
 
   return (
-    <AppScreen title={t(PAGE_META.recurring.title)} subtitle={screen.subtitle}>
+    <AppScreen page="recurring" title={t(PAGE_META.recurring.title)} subtitle={screen.subtitle}>
       <RecurringEditorProvider
         wallets={screen.wallets}
         categories={screen.categories}

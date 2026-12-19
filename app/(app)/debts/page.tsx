@@ -19,7 +19,7 @@ export default async function DebtsPage() {
   const screen = await getDebtsScreen();
 
   return (
-    <AppScreen title={t(PAGE_META.debts.title)} subtitle={screen.subtitle}>
+    <AppScreen page="debts" title={t(PAGE_META.debts.title)} subtitle={screen.subtitle}>
       <DebtEditorProvider wallets={screen.wallets} today={screen.today} newDraft={screen.draft}>
         <ScreenStack>
           {screen.error ? <PanelNotice tone="expense">{screen.error}</PanelNotice> : null}
@@ -87,7 +87,7 @@ async function DebtCardPanel({ card }: { readonly card: DebtCard }) {
   const fill = card.direction === "payable" ? "bg-expense" : "bg-income";
 
   return (
-    <Panel className="panel-live flex flex-col p-5">
+    <Panel className="panel-live panel-tinted flex flex-col p-5 [--tint:var(--hue)]">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[14.5px] font-semibold">{card.counterparty}</h3>

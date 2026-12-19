@@ -357,6 +357,16 @@ The replacement for syncing, when it comes, is **CSV import** of an m-BCA or Liv
 e-statement — free, and nobody's permission is needed. It belongs to transactions, not
 here.
 
+### The departure in light: every screen has a hue
+
+The owner asked for screens that do not all look alike. `lib/hue.ts` gives each page a
+step of the chart ramp, and `<AppScreen page="…">` sets it as `--hue` on the header and
+the screen; a rail link sets its own from its path. It lights the aura
+(`<ScreenAura>`), the rail icon, the hover glow, `.stat-wash`, `.stat-lead` and the
+empty mark. A new page needs an entry there. **The hue says where you are, never what a
+figure means**: income, expense and warning keep their own tones, and a budget's track is
+never painted in its category's colour. No new colour is introduced.
+
 ### The sixth departure: a category is a record, not a hard-coded key
 
 The artboard's `CATS` map is eight fixed keys, and the whole app used to lean on the
@@ -1285,6 +1295,10 @@ Figures roll, the theme opens as a circle from its button, and a sheet plays its
 after React has removed it (`lib/motion.ts`). Cards that lift and glow wear `.panel-live`;
 a menu hung from a button that may wrap spans its panel on a phone (`sm:relative` on the
 trigger, `relative` on the panel) instead of the button.
+
+The aura drifts on transforms alone. From a screen's third section down, panels arrive
+with the scroll (`animation-timeline: view()`), and the header's rule draws how far down
+the reader is. Both sit behind `@supports` and `prefers-reduced-motion: no-preference`.
 
 The whole set is disabled under `@media (prefers-reduced-motion: reduce)` — that block is
 copied from the artboard and must not be dropped.

@@ -17,6 +17,7 @@ export default async function ImportPage() {
 
   return (
     <AppScreen
+      page="transactionsImport"
       title={t(PAGE_META.transactionsImport.title)}
       subtitle={t(PAGE_META.transactionsImport.subtitle)}
     >

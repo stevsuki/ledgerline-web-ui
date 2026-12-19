@@ -36,6 +36,11 @@ export const INDONESIAN: Readonly<Record<string, string>> = {
   "Every transaction, budget and chart in the app is filed against this list.": "Setiap transaksi, anggaran, dan grafik di aplikasi ini dikelompokkan menurut daftar ini.",
 
   // ---- dashboard
+  "Good morning, {name}": "Selamat pagi, {name}",
+  "Good afternoon, {name}": "Selamat siang, {name}",
+  "Hello, {name}": "Selamat sore, {name}",
+  "Good evening, {name}": "Selamat malam, {name}",
+  "Here is where your money stands today.": "Begini kondisi keuangan Anda hari ini.",
   "Trend range": "Rentang tren",
   "View all": "Lihat semua",
   "Set a budget": "Buat anggaran",

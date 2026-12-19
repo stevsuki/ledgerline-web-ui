@@ -170,6 +170,8 @@ export type BudgetRow = {
   readonly id: string;
   readonly label: string;
   readonly icon: IconKey;
+  /** The category's own colour, or null when it was never given one. */
+  readonly color: ColorKey | null;
   /** "Alerts at 80% of limit · rolls over" */
   readonly meta: string;
   readonly tone: Tone;
@@ -205,6 +207,7 @@ function toRow(t: Translate, record: BudgetRecord): BudgetRow {
     id: record.id,
     label: record.categoryName,
     icon: iconOf(record),
+    color: record.color === "" ? null : record.color,
     meta: metaOf(t, record),
     tone: toneFor(record),
     isOver: record.isOver,

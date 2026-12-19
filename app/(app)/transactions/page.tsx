@@ -56,7 +56,7 @@ export default async function TransactionsPage(
     await getTransactions(filters);
 
   return (
-    <AppScreen title={t(PAGE_META.transactions.title)} subtitle={subtitle}>
+    <AppScreen page="transactions" title={t(PAGE_META.transactions.title)} subtitle={subtitle}>
       <ScreenStack>
         <Panel className="relative p-3.5">
           <FilterForm

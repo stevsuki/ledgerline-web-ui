@@ -1,18 +1,19 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { cx } from "@/lib/tone";
 
 type PanelProps = {
   readonly children: ReactNode;
   readonly className?: string;
+  readonly style?: CSSProperties;
   /** Panels rise on mount; turn it off for a panel inside another animation. */
   readonly animate?: boolean;
 };
 
 /** Shape contract: 1px divider · radius 16 · shadow-md · surface. */
-export function Panel({ children, className, animate = true }: PanelProps) {
+export function Panel({ children, className, style, animate = true }: PanelProps) {
   return (
-    <div className={cx("panel", animate && "animate-pop", className)}>
+    <div className={cx("panel", animate && "animate-pop", className)} style={style}>
       {children}
     </div>
   );
@@ -100,6 +101,17 @@ export function SectionPanel({
   );
 }
 
+/** A blank ledger page, waiting. Only drawn where there is something to do about it. */
+function EmptyMark() {
+  return (
+    <span aria-hidden="true" className="empty-mark">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 /**
  * The line a table shows instead of rows: an empty result, or the reason the
  * request failed.
@@ -127,7 +139,8 @@ export function PanelNotice({
   }
 
   return (
-    <div className="panel-pad-x flex flex-col items-start gap-3.5 py-12">
+    <div className="panel-pad-x flex flex-col items-center gap-3.5 py-12 text-center">
+      <EmptyMark />
       <p className={line}>{children}</p>
       {action}
     </div>

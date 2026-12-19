@@ -36,6 +36,7 @@ export default async function EditRolePage(
 
   return (
     <AppScreen
+      page="roleEdit"
       title={t(PAGE_META.roleEdit.title)}
       subtitle={t(PAGE_META.roleEdit.subtitle)}
     >

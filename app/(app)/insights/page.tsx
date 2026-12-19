@@ -32,7 +32,7 @@ export default async function InsightsPage() {
   const screen = await getInsightsScreen();
 
   return (
-    <AppScreen title={t(PAGE_META.insights.title)} subtitle={screen.subtitle}>
+    <AppScreen page="insights" title={t(PAGE_META.insights.title)} subtitle={screen.subtitle}>
       <ScreenStack>
         {screen.error ? (
           <PanelNotice tone="expense">{screen.error}</PanelNotice>

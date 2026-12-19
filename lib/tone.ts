@@ -72,6 +72,12 @@ export function paintStyle(color: ColorKey): CSSProperties | undefined {
   return isHexColor(color) ? { backgroundColor: color } : undefined;
 }
 
+/** A card washed in a stored colour: the `--tint` that `.panel-tinted` reads. */
+export function tintStyle(color: ColorKey): CSSProperties {
+  const tint = isHexColor(color) ? color : `var(--color-${color})`;
+  return { "--tint": tint } as CSSProperties;
+}
+
 /** The same pair for an SVG mark, where the edge is a stroke. */
 export function sliceClass(color: ColorKey): string | undefined {
   return isHexColor(color)

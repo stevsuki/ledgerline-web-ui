@@ -39,6 +39,7 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
 
   return (
     <AppScreen
+      page="roles"
       title={t(PAGE_META.roles.title)}
       subtitle={t(PAGE_META.roles.subtitle)}
     >

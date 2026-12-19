@@ -41,6 +41,7 @@ export default async function CategoriesPage() {
 
   return (
     <AppScreen
+      page="categories"
       title={t(PAGE_META.categories.title)}
       subtitle={t(PAGE_META.categories.subtitle)}
     >

@@ -29,7 +29,7 @@ export default async function GoalsPage() {
   const screen = await getGoalsScreen();
 
   return (
-    <AppScreen title={t(PAGE_META.goals.title)} subtitle={screen.subtitle}>
+    <AppScreen page="goals" title={t(PAGE_META.goals.title)} subtitle={screen.subtitle}>
       <GoalEditorProvider
         wallets={screen.wallets}
         today={screen.today}
@@ -61,9 +61,9 @@ export default async function GoalsPage() {
 async function GoalCardPanel({ card }: { readonly card: GoalCard }) {
   const t = await getT();
   return (
-    <Panel className="panel-live flex flex-col p-5">
+    <Panel className="panel-live panel-tinted flex flex-col p-5 [--tint:var(--hue)]">
       <div className="flex items-center gap-3">
-        <span className="bg-accent/[0.16] text-accent grid size-[34px] flex-none place-items-center rounded-[var(--radius-tile)]">
+        <span className="icon-tile-hue grid size-[34px] flex-none place-items-center rounded-[var(--radius-tile)]">
           <Icon name={card.icon} size={17} />
         </span>
         <div className="min-w-0 flex-1">

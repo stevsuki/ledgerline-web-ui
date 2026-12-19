@@ -149,6 +149,7 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
 
   return (
     <AppScreen
+      page="audit"
       title={t(PAGE_META.audit.title)}
       subtitle={t(PAGE_META.audit.subtitle)}
     >

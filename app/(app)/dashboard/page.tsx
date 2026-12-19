@@ -138,7 +138,7 @@ export default async function DashboardPage(
   const shown = visibleWidgets(layout);
   const showsBudgets = shown.some((placement) => placement.id === "budgets");
   const showsDebts = shown.some((placement) => placement.id === "debts");
-  const { menus } = await requireProfile();
+  const { user, menus } = await requireProfile();
 
   const [screen, recent, budgets, debts] = await Promise.all([
     getDashboardScreen(mode),
@@ -165,6 +165,7 @@ export default async function DashboardPage(
 
   return (
     <AppScreen
+      page="dashboard"
       title={t(PAGE_META.dashboard.title)}
       subtitle={screen.subtitle}
     >
@@ -172,6 +173,7 @@ export default async function DashboardPage(
         {setup.show ? <SetupPanel checklist={setup} /> : null}
 
         <LayoutToolbar
+          fullName={user.fullName}
           editing={editing}
           editHref={editHref}
           doneHref={dashboardHref(mode, false)}
@@ -507,9 +509,9 @@ function MonthStats({ screen }: { readonly screen: DashboardScreen }) {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <StatGrid>
-        {screen.stats.map((stat) => (
-          <SummaryStatCard key={stat.id} stat={stat} />
+      <StatGrid leads>
+        {screen.stats.map((stat, index) => (
+          <SummaryStatCard key={stat.id} stat={stat} isLead={index === 0} />
         ))}
       </StatGrid>
       {screen.uncountedNote ? (

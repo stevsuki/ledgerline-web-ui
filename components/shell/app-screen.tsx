@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { ViewTransition, type CSSProperties, type ReactNode } from "react";
 
 import { AppHeader } from "@/components/shell/app-header";
+import { ScreenAura } from "@/components/shell/screen-aura";
 import { requireProfile } from "@/lib/auth/session";
 import { getNotifications } from "@/lib/data/reminders";
+import { pageHue, type PageKey } from "@/lib/hue";
 import { THEME_COOKIE, parseTheme } from "@/lib/preferences";
 import { getT } from "@/lib/i18n/server";
 
@@ -27,11 +29,14 @@ const SCREEN_MAX = 1280;
 
 /** Every screen opens with this: the gate, and the one width header and content share. */
 export async function AppScreen({
+  page,
   title,
   subtitle,
   isPreview = false,
   children,
 }: {
+  /** Which screen this is, and so which hue it is lit in. */
+  readonly page: PageKey;
   readonly title: string;
   readonly subtitle: string;
   /**
@@ -52,14 +57,19 @@ export async function AppScreen({
   const theme = parseTheme(store.get(THEME_COOKIE)?.value);
 
   // One width for the screen: the header bar and the content below it both read it.
-  const screenWidth = { "--screen-max": `${SCREEN_MAX}px` } as CSSProperties;
+  const hue = pageHue(page);
+  const screenStyle = {
+    ...hue,
+    "--screen-max": `${SCREEN_MAX}px`,
+  } as CSSProperties;
 
   return (
     <>
+      <ScreenAura style={hue} />
       {/* Same nesting as <main> below — gutter on the outer element. */}
       <header
-        style={screenWidth}
-        className="app-header screen-gutter border-divider bg-bg/80 sticky top-0 z-50 flex-none border-b py-2.5 backdrop-blur-xl backdrop-saturate-150 sm:py-3.5"
+        style={screenStyle}
+        className="app-header screen-gutter border-divider bg-bg/70 sticky top-0 z-50 flex-none border-b py-2.5 backdrop-blur-xl backdrop-saturate-150 sm:py-3.5"
       >
         <AppHeader
           title={title}
@@ -75,7 +85,7 @@ export async function AppScreen({
       {/* Fires when one screen replaces another, never when a filter changes this one. */}
       <ViewTransition enter="screen-in" exit="screen-out" default="none">
         <main
-          style={screenWidth}
+          style={screenStyle}
           className="screen-gutter flex-1 pt-5 pb-16 sm:pt-[30px] sm:pb-20"
         >
           {isPreview ? <PreviewBanner /> : null}

@@ -64,6 +64,7 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
 
   return (
     <AppScreen
+      page="users"
       title={t(PAGE_META.users.title)}
       subtitle={t(PAGE_META.users.subtitle)}
     >

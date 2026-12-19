@@ -18,13 +18,16 @@ import { Phrase } from "@/lib/i18n/client";
 export function StatGrid({
   children,
   minWidth = 200,
+  leads = false,
 }: {
   readonly children: ReactNode;
+  /** The first card is the headline, and takes more of a wide row. */
+  readonly leads?: boolean;
   readonly minWidth?: number;
 }) {
   return (
     <div
-      className="stagger grid gap-4"
+      className={cx("stagger grid gap-4", leads && "stat-grid-leads")}
       style={{
         gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minWidth}px), 1fr))`,
       }}
@@ -70,6 +73,16 @@ const TONE_WASH: Readonly<Record<Tone, string>> = {
   accent: "bg-accent/[0.15]",
 };
 
+/** The light in a card's corner. A figure with no tone of its own takes the screen's. */
+const TONE_TINT: Readonly<Record<Tone, string>> = {
+  text: "[--tint:var(--hue,var(--color-accent))]",
+  muted: "[--tint:var(--hue,var(--color-accent))]",
+  income: "[--tint:var(--color-income)]",
+  expense: "[--tint:var(--color-expense)]",
+  warn: "[--tint:var(--color-warn)]",
+  accent: "[--tint:var(--color-accent)]",
+};
+
 /** Which wallets the total is made of, as a caption to the total. */
 function SplitFoot({ split }: { readonly split: readonly ShareItem[] }) {
   const largest = split.reduce((best, item) =>
@@ -100,9 +113,20 @@ function StatFoot({ stat }: { readonly stat: SummaryStat }) {
 }
 
 /** The dashboard's four headline cards: value, change, and what led up to it. */
-export function SummaryStatCard({ stat }: { readonly stat: SummaryStat }) {
+export function SummaryStatCard({
+  stat,
+  isLead = false,
+}: {
+  readonly stat: SummaryStat;
+  readonly isLead?: boolean;
+}) {
   return (
-    <Panel className="panel-live flex flex-col px-[22px] pt-[17px]">
+    <Panel
+      className={cx(
+        "panel-live flex flex-col px-[22px] pt-[17px]",
+        isLead ? "stat-lead" : cx("stat-wash", TONE_TINT[stat.iconTone]),
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="panel-kicker min-w-0 truncate">{stat.label}</span>
         <span
@@ -117,7 +141,8 @@ export function SummaryStatCard({ stat }: { readonly stat: SummaryStat }) {
       </div>
       <p
         className={cx(
-          "text-stat mt-2 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums",
+          "mt-2 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums",
+          isLead ? "stat-lead-figure" : "text-stat",
           TEXT_TONE[stat.valueTone],
         )}
       >
@@ -152,7 +177,7 @@ export function StatCard({
   const shape = STAT_SIZE[size];
 
   return (
-    <Panel className={cx("panel-live", shape.pad)}>
+    <Panel className={cx("panel-live stat-wash", TONE_TINT[stat.tone], shape.pad)}>
       <span className="panel-kicker">{stat.label}</span>
       <p
         className={cx(

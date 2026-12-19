@@ -18,7 +18,7 @@ import {
   type BudgetRow,
 } from "@/lib/data/budgets";
 import { PAGE_META } from "@/lib/nav";
-import { BG_TONE, TEXT_TONE, cx } from "@/lib/tone";
+import { BG_TONE, TEXT_TONE, cx, tintStyle } from "@/lib/tone";
 import { titled } from "@/lib/i18n/metadata";
 import { getT } from "@/lib/i18n/server";
 
@@ -29,7 +29,7 @@ export default async function BudgetsPage() {
   const screen = await getBudgetsScreen();
 
   return (
-    <AppScreen title={t(PAGE_META.budgets.title)} subtitle={screen.subtitle}>
+    <AppScreen page="budgets" title={t(PAGE_META.budgets.title)} subtitle={screen.subtitle}>
       <BudgetEditorProvider
         newDraft={screen.draft}
         categories={screen.categories}
@@ -178,8 +178,12 @@ async function BudgetCard({ budget }: { readonly budget: BudgetRow }) {
     <Panel
       className={cx(
         "panel-live panel-pad-x py-[19px]",
+        // The track keeps its neutral and warning tones: some categories are as
+        // sandy as a warning, and only the alert may say "near the limit".
+        budget.color !== null && "panel-tinted",
         budget.isOver && "border-accent",
       )}
+      style={budget.color === null ? undefined : tintStyle(budget.color)}
     >
       <div className="flex items-center gap-3">
         <IconTile name={budget.icon} tone={budget.tone} dense />

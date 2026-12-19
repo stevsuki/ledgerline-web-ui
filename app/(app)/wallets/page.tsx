@@ -196,6 +196,7 @@ export default async function WalletsPage(
 
   return (
     <AppScreen
+      page="wallets"
       title={t(PAGE_META.wallets.title)}
       subtitle={t(PAGE_META.wallets.subtitle)}
     >

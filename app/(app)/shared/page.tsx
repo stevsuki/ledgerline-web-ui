@@ -53,7 +53,7 @@ export default async function SharedPage(props: Readonly<PageProps<"/shared">>) 
   );
 
   return (
-    <AppScreen title={t(PAGE_META.shared.title)} subtitle={t(PAGE_META.shared.subtitle)}>
+    <AppScreen page="shared" title={t(PAGE_META.shared.title)} subtitle={t(PAGE_META.shared.subtitle)}>
       <ScreenStack>
         {screen.error ? (
           <Panel>

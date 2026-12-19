@@ -18,7 +18,7 @@ export default async function RemindersPage() {
   const screen = await getRemindersScreen();
 
   return (
-    <AppScreen title={t(PAGE_META.reminders.title)} subtitle={screen.subtitle}>
+    <AppScreen page="reminders" title={t(PAGE_META.reminders.title)} subtitle={screen.subtitle}>
       <ScreenStack>
         {screen.error ? (
           <PanelNotice tone="expense">{screen.error}</PanelNotice>

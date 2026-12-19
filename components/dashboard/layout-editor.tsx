@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { DashboardGreeting } from "@/components/dashboard/greeting";
 import { Icon } from "@/components/ui/icon";
 import type { IconName } from "@/components/ui/icon-sprite";
 import { changeDashboardLayoutAction } from "@/lib/dashboard/actions";
@@ -174,10 +175,12 @@ export function WidgetSlot({
 
 /** The way in, and — once in — what is going on and the way back out. */
 export async function LayoutToolbar({
+  fullName,
   editing,
   editHref,
   doneHref,
 }: {
+  readonly fullName: string;
   readonly editing: boolean;
   readonly editHref: string;
   readonly doneHref: string;
@@ -186,9 +189,9 @@ export async function LayoutToolbar({
   if (!editing) {
     return (
       // A quiet link rather than a boxed control: it is a way into a mode,
-      // not an action on the figures, and a full button over the stat strip
-      // spent a 38px row on it.
-      <div className="-my-1.5 flex justify-end">
+      // not an action on the figures, so it shares the greeting's row.
+      <div className="flex items-end gap-3">
+        <DashboardGreeting fullName={fullName} />
         <Link
           href={editHref}
           className="btn btn-ghost text-note text-muted hover:text-text px-2.5"

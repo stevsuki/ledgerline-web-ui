@@ -15,6 +15,7 @@ export default async function NewRolePage() {
 
   return (
     <AppScreen
+      page="roleNew"
       title={t(PAGE_META.roleNew.title)}
       subtitle={t(PAGE_META.roleNew.subtitle)}
     >
