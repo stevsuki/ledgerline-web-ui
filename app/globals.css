@@ -115,7 +115,7 @@ html[data-theme="light"] {
   :root {
     --pad-screen: 16px;
     --pad-panel: 16px;
-    --header-h: 62px;
+    --header-h: 59px;
   }
 }
 
@@ -223,21 +223,24 @@ html[data-theme="light"] {
     background: color-mix(in srgb, var(--color-accent) 30%, transparent);
   }
 
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
+  /* Only for a mouse: styled, a phone's overlay bar turns into 10px of lost width. */
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
 
-  /* A pill floating in its track: the transparent border is the gap around it. */
-  ::-webkit-scrollbar-thumb {
-    border: 3px solid transparent;
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--color-text) 22%, transparent);
-    background-clip: padding-box;
-  }
+    /* A pill floating in its track: the transparent border is the gap around it. */
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--color-text) 22%, transparent);
+      background-clip: padding-box;
+    }
 
-  ::-webkit-scrollbar-track {
-    background: transparent;
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
   }
 }
 
@@ -1826,6 +1829,16 @@ html[data-theme="light"] {
     );
   }
 
+  .stat-grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--stat-min)), 1fr));
+  }
+
+  .stat-card {
+    --stat-pad: 22px;
+  }
+
   /* The headline of the row. Two lights of different hue, so it reads as its own thing. */
   .stat-lead {
     border-color: color-mix(in srgb, var(--hue) 28%, transparent);
@@ -1850,12 +1863,31 @@ html[data-theme="light"] {
   /* Below this the cards are too narrow to give any of them away. */
   @media (width >= 97.5rem) {
     .stat-grid-leads:has(> :nth-child(4):last-child) {
-      grid-template-columns: 1.3fr 1fr 1fr 1fr !important;
+      grid-template-columns: 1.3fr 1fr 1fr 1fr;
     }
 
     .stat-lead-figure {
       font-size: 34px;
     }
+  }
+
+  /* A screen still being read: its shapes, breathing as one layer. */
+  .skeleton {
+    animation:
+      ll-fade 0.2s ease 0.08s backwards,
+      ll-breathe 1.6s ease-in-out 0.4s infinite;
+  }
+
+  .skeleton-block {
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+  }
+
+  .skeleton-line {
+    height: 12px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-text) 9%, transparent);
   }
 
   /* Three ruled lines of a page nobody has written on yet. */
@@ -2289,6 +2321,206 @@ html[data-theme="light"] {
       animation: ll-read linear both;
       animation-timeline: scroll(nearest);
     }
+  }
+}
+
+/*
+ * Phones and tablets. Their GPU redraws the whole screen for every frame of an
+ * effect, so what is left here is what moves when a finger moves it: no blur
+ * over scrolling content, no light that never stops, no entrance tied to the
+ * scroll. Unlayered on purpose, so it wins over the utilities.
+ */
+@media (width < 64rem) {
+  html:has([data-nav="open"]) {
+    overflow: hidden;
+  }
+
+  .nav-rail {
+    overscroll-behavior: contain;
+  }
+
+  /* Four cards in threes leave one alone on the second row. */
+  .stat-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-ground {
+    overflow-x: clip;
+  }
+
+  .app-header {
+    background: var(--color-bg);
+    backdrop-filter: none;
+  }
+
+  .chart-tip {
+    background: var(--color-surface);
+    backdrop-filter: none;
+  }
+
+  .screen-aura-field {
+    mask-image: none;
+  }
+
+  .aura-light {
+    animation: none;
+    will-change: auto;
+  }
+
+  .chart-dot-now::after,
+  .empty-mark {
+    animation-iteration-count: 2;
+  }
+
+  .animate-pop {
+    animation: ll-fade 0.24s ease backwards;
+  }
+
+  .screen-stack > :nth-child(n) {
+    --enter: 0ms;
+  }
+
+  .screen-stack > :nth-child(n + 3) {
+    animation-timeline: auto;
+    animation: none;
+  }
+
+  .screen-stack > .animate-pop:nth-child(n + 3) {
+    animation: ll-fade 0.24s ease backwards;
+  }
+
+  .app-header::after {
+    display: none;
+  }
+
+  ::view-transition-old(.screen-out) {
+    animation: ll-fade 0.1s ease reverse both;
+  }
+
+  ::view-transition-new(.screen-in) {
+    animation: ll-fade 0.2s ease both;
+  }
+}
+
+/* A finger: no double-tap wait, and no hover left behind on what was tapped. */
+@media (pointer: coarse) {
+  a,
+  button,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  /* Under 16px, iOS zooms the page in on focus and leaves it there. */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* The square stays 30px; what answers the finger is 42px. */
+  .btn-row {
+    overflow: visible;
+  }
+
+  .btn-row::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+
+  .series-toggle,
+  .series-follow {
+    min-height: 34px;
+  }
+
+  .perm-cell {
+    position: relative;
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (hover: none) {
+  :is(.btn, .btn-icon, .rail-item, .rail-icon, .share-part):hover:not(:active) {
+    transform: none;
+  }
+}
+
+/* Phone: what a desktop row lays side by side, fitted to one hand's width. */
+@media (width < 40rem) {
+  .stat-grid {
+    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The headline takes a row of its own, and nobody is left alone on half of one. */
+  .stat-grid:not(.stat-grid-leads) > :first-child:nth-last-child(odd),
+  .stat-grid-leads > :first-child,
+  .stat-grid-leads > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+
+  .stat-card {
+    --stat-pad: 14px;
+    container-type: inline-size;
+    padding-inline: var(--stat-pad);
+  }
+
+  .stat-card:not(.stat-lead) {
+    padding-top: 13px;
+  }
+
+  .stat-card-plain {
+    padding-bottom: 13px;
+  }
+
+  .stat-card:not(.stat-lead) .stat-icon {
+    display: none;
+  }
+
+  .stat-card .panel-kicker {
+    display: block;
+    line-height: 1.4;
+    white-space: normal;
+    letter-spacing: 0.08em;
+  }
+
+  /* A figure is never cut: it is set as large as its own length allows. */
+  .stat-figure {
+    font-size: min(20px, calc(100cqi / (var(--figure-chars) * 0.6)));
+    white-space: nowrap;
+  }
+
+  @container (width > 220px) {
+    .stat-figure {
+      font-size: min(28px, calc(100cqi / (var(--figure-chars) * 0.6)));
+    }
+  }
+
+  .spark-tip {
+    max-width: calc(100% - 16px);
+  }
+
+  /* Filters: the search on its own line, the selects in pairs under it. */
+  .filter-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .filter-bar > * {
+    min-width: 0 !important;
+  }
+
+  .filter-bar > select.input {
+    width: 100%;
+    padding-inline: 9px 25px;
+  }
+
+  .filter-bar > .btn-primary,
+  .filter-bar > .filter-wide {
+    grid-column: 1 / -1;
   }
 }
 

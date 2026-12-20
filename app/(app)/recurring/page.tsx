@@ -28,10 +28,10 @@ const BASE_PATH = "/recurring";
 
 /**
  * The list folds on the panel's own width rather than the viewport's: narrow,
- * only the item, its amount and its actions stay.
+ * the item keeps the left and its amount sits over its actions on the right.
  */
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_auto_66px] items-center gap-3 @2xl:grid-cols-[minmax(0,1fr)_96px_150px_110px_66px] @2xl:gap-3.5";
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 @2xl:grid-cols-[minmax(0,1fr)_96px_150px_110px_66px] @2xl:gap-3.5";
 
 const WIDE_ONLY = "hidden @2xl:block";
 
@@ -131,14 +131,14 @@ async function RecurringListRow({ item }: { readonly item: RecurringRow }) {
 
   return (
     <li className={cx("panel-row-dense", ROW_GRID)}>
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="row-span-2 flex min-w-0 items-center gap-3 @2xl:row-span-1">
         <IconTile name={item.icon} dense />
         <div className="min-w-0">
           <p className="flex items-center gap-2">
             <span className="text-row truncate">{item.name}</span>
             {item.isAutomatic ? <Tag variant="outline">{t("Auto")}</Tag> : null}
           </p>
-          <p className="text-meta text-muted truncate">
+          <p className="text-meta text-muted @2xl:truncate">
             {item.wallet}
             <span className="@2xl:hidden">
               {" · "}
@@ -146,6 +146,7 @@ async function RecurringListRow({ item }: { readonly item: RecurringRow }) {
               {item.dueDate ? ` · ${item.dueDate}` : null}
             </span>
           </p>
+          <DueMark item={item} className="text-meta mt-0.5 @2xl:hidden" />
         </div>
       </div>
       <span className={cx("text-muted text-note", WIDE_ONLY)}>
@@ -166,7 +167,6 @@ async function RecurringListRow({ item }: { readonly item: RecurringRow }) {
         >
           {item.amount}
         </span>
-        <DueMark item={item} className="text-meta @2xl:hidden" />
       </span>
       <span className="flex justify-end gap-1.5">
         {isPaused ? null : <RecurringConfirmButton row={item} />}

@@ -61,7 +61,7 @@ export default async function TransactionsPage(
         <Panel className="relative p-3.5">
           <FilterForm
             action={BASE_PATH}
-            className="flex flex-wrap items-end gap-2.5"
+            className="filter-bar flex flex-wrap items-end gap-2.5"
           >
             <SearchInput
               id="tx-search"
@@ -69,7 +69,7 @@ export default async function TransactionsPage(
               label={t("Search transactions")}
               placeholder={t("Merchant or note")}
               defaultValue={filters.query}
-              className="min-w-47.5 flex-1"
+              className="filter-wide min-w-47.5 flex-1"
             />
             <FilterSelect
               id="tx-filter-category"
@@ -105,12 +105,13 @@ export default async function TransactionsPage(
               minWidth={130}
             />
             <FilterSubmit />
-            <div className="ml-auto flex flex-wrap justify-end gap-2">
+            {/* On a phone the three share a line; New is the header's own button there. */}
+            <div className="filter-wide flex gap-2 max-sm:[&>*]:flex-1 sm:ml-auto sm:flex-wrap sm:justify-end">
               <FilterReset href={BASE_PATH} />
               <Link href={IMPORT_PATH} className="btn btn-secondary h-9.5">
                 <Icon name="arrow-up" size={15} />{t("Import")}</Link>
               <ExportMenu params={params} scope={subtitle} />
-              <OpenTransactionButton className="btn btn-primary h-9.5">
+              <OpenTransactionButton className="btn btn-primary h-9.5 max-sm:hidden">
                 <Icon name="plus" size={15} />{t("New")}</OpenTransactionButton>
             </div>
           </FilterForm>
@@ -122,11 +123,11 @@ export default async function TransactionsPage(
           {groups.map((group) => (
             <section key={group.day}>
               <h2 className="column-head flex items-center gap-2.5 normal-case">
-                <span className="text-[11px] tracking-[0.12em] uppercase">
+                <span className="text-[11px] tracking-[0.08em] uppercase sm:tracking-[0.12em]">
                   {group.day}
                 </span>
                 <span className="flex-1" />
-                <span className="text-meta text-muted tabular-nums">
+                <span className="text-meta text-muted flex-none tabular-nums">
                   {formatSignedSums(group.net)}
                 </span>
               </h2>

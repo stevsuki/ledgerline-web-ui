@@ -77,7 +77,7 @@ function BillRow({ bill }: { readonly bill: Bill }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-row truncate">{bill.name}</p>
-        <p className="text-meta text-muted mt-px truncate">{bill.meta}</p>
+        <p className="text-meta text-muted mt-px sm:truncate">{bill.meta}</p>
       </div>
       {/* The tag repeats what the date tile already says. */}
       <Tag

@@ -140,16 +140,16 @@ export default async function DashboardPage(
   const showsDebts = shown.some((placement) => placement.id === "debts");
   const { user, menus } = await requireProfile();
 
-  const [screen, recent, budgets, debts] = await Promise.all([
+  // Read once for two readers: what is left to set up is partly what it answers.
+  const recentRead = getRecentTransactions();
+  const [screen, recent, budgets, debts, setup] = await Promise.all([
     getDashboardScreen(mode),
-    getRecentTransactions(),
+    recentRead,
     // A hidden panel is not worth its request.
     showsBudgets ? getBudgetsPreview() : NO_BUDGETS,
     showsDebts ? getDebtWidget(menus) : NO_DEBTS,
+    getSetupChecklist(recentRead),
   ]);
-
-  // Read last, because what is left to set up is partly what was just read.
-  const setup = await getSetupChecklist(recent);
 
   const data: WidgetData = {
     screen,
@@ -234,7 +234,7 @@ async function TrendWidget({ screen, mode, editing, trendChart }: WidgetData) {
   return (
     <Panel className="panel-pad">
       <div className="border-divider flex flex-wrap items-start justify-between gap-3 border-b pb-3.5">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_9.5rem]">
           <h2 className="panel-title">{t("Income vs expense")}</h2>
           <p className="text-meta text-muted mt-0.5">{screen.trendLabel}</p>
         </div>
@@ -358,11 +358,12 @@ async function DebtsWidget({ debts }: { readonly debts: DebtWidget }) {
         >{t("Nothing borrowed or lent right now.")}</PanelNotice>
       ) : (
         <>
-          <dl className="panel-pad-x grid grid-cols-3 gap-3 py-4">
+          {/* Three figures abreast are cut on a phone, so there each takes a line. */}
+          <dl className="panel-pad-x grid gap-x-3 gap-y-2 py-4 sm:grid-cols-3">
             {debts.stats.map((stat) => (
-              <div key={stat.id} className="min-w-0">
+              <div key={stat.id} className="min-w-0 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3">
                 <dt className="text-muted text-[10.5px] font-semibold tracking-[0.12em] uppercase">{stat.label}</dt>
-                <dd className={cx("mt-1 truncate text-[15px] font-semibold tabular-nums", TEXT_TONE[stat.tone])}>{stat.value}</dd>
+                <dd className={cx("text-[15px] sm:mt-1 sm:truncate font-semibold tabular-nums", TEXT_TONE[stat.tone])}>{stat.value}</dd>
               </div>
             ))}
           </dl>

@@ -83,7 +83,7 @@ export async function WidgetEditBar({
       className="inset flex flex-wrap items-center gap-2 px-3 py-2"
     >
       <input type="hidden" name={LAYOUT_FIELD.widget} value={placement.id} />
-      <span className="text-note min-w-0 flex-1 truncate font-semibold">
+      <span className="text-note min-w-0 flex-1 truncate font-semibold max-sm:basis-full">
         {title}
       </span>
 
@@ -203,7 +203,7 @@ export async function LayoutToolbar({
 
   return (
     <div className="border-accent/45 bg-accent/[0.09] flex flex-wrap items-center gap-3 rounded-[var(--radius-panel)] border px-4 py-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-[1_1_12rem]">
         <p className="text-row font-semibold">{t("Arranging your dashboard")}</p>
         <p className="text-meta text-muted mt-px">{t("Move, resize or hide a panel, or redraw a chart. Each change is saved as you make it, on this browser.")}</p>
       </div>

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { Panel } from "@/components/ui/panel";
@@ -27,14 +27,17 @@ export function StatGrid({
 }) {
   return (
     <div
-      className={cx("stagger grid gap-4", leads && "stat-grid-leads")}
-      style={{
-        gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minWidth}px), 1fr))`,
-      }}
+      className={cx("stagger stat-grid", leads && "stat-grid-leads")}
+      style={{ "--stat-min": `${minWidth}px` } as CSSProperties}
     >
       {children}
     </div>
   );
+}
+
+/** How long a figure is, which is what a phone sizes it by — see `.stat-figure`. */
+function figureStyle(value: string): CSSProperties {
+  return { "--figure-chars": value.length } as CSSProperties;
 }
 
 /** The artboard uses three sizes of stat card. */
@@ -123,7 +126,7 @@ export function SummaryStatCard({
   return (
     <Panel
       className={cx(
-        "panel-live flex flex-col px-[22px] pt-[17px]",
+        "stat-card panel-live flex flex-col px-[var(--stat-pad)] pt-[17px]",
         isLead ? "stat-lead" : cx("stat-wash", TONE_TINT[stat.iconTone]),
       )}
     >
@@ -131,7 +134,7 @@ export function SummaryStatCard({
         <span className="panel-kicker min-w-0 truncate">{stat.label}</span>
         <span
           className={cx(
-            "grid size-7 flex-none place-items-center rounded-[9px]",
+            "stat-icon grid size-7 flex-none place-items-center rounded-[9px]",
             TONE_WASH[stat.iconTone],
             TEXT_TONE[stat.iconTone],
           )}
@@ -141,10 +144,11 @@ export function SummaryStatCard({
       </div>
       <p
         className={cx(
-          "mt-2 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums",
+          "stat-figure mt-2 font-[family-name:var(--font-heading)] font-semibold tracking-[-0.03em] tabular-nums",
           isLead ? "stat-lead-figure" : "text-stat",
           TEXT_TONE[stat.valueTone],
         )}
+        style={figureStyle(stat.value)}
       >
         <RollingFigure value={stat.value} />
       </p>
@@ -177,14 +181,15 @@ export function StatCard({
   const shape = STAT_SIZE[size];
 
   return (
-    <Panel className={cx("panel-live stat-wash", TONE_TINT[stat.tone], shape.pad)}>
+    <Panel className={cx("stat-card stat-card-plain panel-live stat-wash", TONE_TINT[stat.tone], shape.pad)}>
       <span className="panel-kicker">{stat.label}</span>
       <p
         className={cx(
-          "font-[family-name:var(--font-heading)] font-semibold tabular-nums",
+          "stat-figure font-[family-name:var(--font-heading)] font-semibold tabular-nums",
           shape.value,
           TEXT_TONE[stat.tone],
         )}
+        style={figureStyle(stat.value)}
       >
         <RollingFigure value={stat.value} />
       </p>

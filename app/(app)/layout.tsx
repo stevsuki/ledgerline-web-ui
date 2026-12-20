@@ -24,10 +24,11 @@ export default async function AppLayout({
 
   // The categories and wallets the add-transaction sheet offers, read live so
   // one added elsewhere is selectable on the very next transaction.
-  const composer = await getTransactionComposer();
-
   // The slide-over's impact line needs to know how full each budget is.
-  const budgets = await getBudgets();
+  const [composer, budgets] = await Promise.all([
+    getTransactionComposer(),
+    getBudgets(),
+  ]);
   const budgetWidths = Object.fromEntries(
     budgets.map((budget) => [budget.label, budget.width]),
   );
@@ -40,11 +41,12 @@ export default async function AppLayout({
         data-rail={isRailOpen ? "open" : "closed"}
         // The drawer always starts shut, so the server and the first client render agree.
         data-nav="closed"
-        className="flex h-dvh overflow-hidden"
+        // Below `lg` the document itself scrolls, so a phone can fold its address bar away.
+        className="flex min-h-dvh lg:h-dvh lg:overflow-hidden"
       >
         <NavRail menus={menus} />
-        {/* The gutter is reserved, so content growing past the fold cannot shift the page sideways. */}
-        <div className="app-ground flex min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
+        {/* From `lg` this column scrolls. The gutter is reserved, so content growing past the fold cannot shift the page sideways. */}
+        <div className="app-ground flex min-w-0 flex-1 flex-col lg:overflow-y-auto lg:[scrollbar-gutter:stable]">
           {children}
         </div>
       </div>

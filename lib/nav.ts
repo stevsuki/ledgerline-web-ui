@@ -100,6 +100,15 @@ export const PAGE_META = {
   },
 } as const satisfies Record<string, PageMeta>;
 
+const TITLE_BY_SEGMENT: ReadonlyMap<string, string> = new Map(
+  Object.entries(PAGE_META).map(([page, meta]) => [page, meta.title]),
+);
+
+/** The same heading, for what only knows its path: `/budgets` → Budgets. */
+export function pathTitle(path: string): string {
+  return TITLE_BY_SEGMENT.get(path.split("/")[1] ?? "") ?? WORKSPACE.brand;
+}
+
 /** The app shell and the rail inside it, addressed by id. */
 export const SHELL_ID = "app-shell";
 export const NAV_ID = "app-nav";

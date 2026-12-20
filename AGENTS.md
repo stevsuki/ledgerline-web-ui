@@ -193,7 +193,7 @@ phone spends 48 of its pixels on nothing. Both insets step down with the viewpor
 | --- | --- | --- | --- |
 | ≥ 64rem | 28px | 24px | 73px |
 | < 64rem | 20px | 20px | 69px |
-| < 40rem | 16px | 16px | 62px |
+| < 40rem | 16px | 16px | 59px |
 
 Those are Tailwind's own `lg` and `sm`, so a `lg:` or `sm:` utility flips on exactly the
 same frame the tokens do. **Never write `px-6` or `p-6` on a panel** — use `.panel-pad`
@@ -233,8 +233,9 @@ and both must stay fixed:
    caps made the header's search, bell and Add button jump sideways on every change of
    screen. Do not reintroduce a per-screen width.
 
-`main` no longer scrolls; the column around it does. That keeps the sticky header and the
-content in one box so a scrollbar cannot shift one edge and not the other.
+`main` no longer scrolls; from `lg` the column around it does. That keeps the sticky header
+and the content in one box so a scrollbar cannot shift one edge and not the other. **Below
+`lg` the document scrolls instead**, so a phone can fold its address bar away.
 
 ### The third departure: the canvas has no narrow width
 
@@ -248,13 +249,19 @@ fill that in, and every new screen must hold them:
   order. `<NavDrawer>` owns the button, the scrim, Escape, and closing on navigation.
 - **The header drops chrome, it does not wrap into three rows.** Each piece leaves at the
   width where it stops earning its place — currency tag at `xl`, global search at `md`,
-  the add-transaction *label* (not the button) at `sm` — so what is left holds one row at
-  360px. `<AppHeader>` is the only place that decides this.
+  the add-transaction *label* (not the button), the subtitle and the theme toggle (it is in
+  Settings too) at `sm` — so what is left holds one row at 360px. `<AppHeader>` is the only place that decides this.
 - **A fixed-column table folds; it does not scroll sideways.** Transactions and recurring
   drop to `icon · name · amount` under `md` and fold the other columns into the meta line
   under the name. Recurring folds on its panel's width (`@container` + `@2xl:`), not the
-  viewport's, so the same rule holds wherever the panel is placed. Reserve `<TableScroll>` for the access tables,
-  where every column is a distinct fact and there is nowhere to fold it to.
+  viewport's, so the same rule holds wherever the panel is placed. The access tables keep
+  `<TableScroll>` from `md` up; under it users, roles and audit fold into a card per row, and
+  the permission matrix puts each menu's name over its own captioned ticks.
+- **Stat cards go two abreast under `sm`**, an odd one out taking a whole row. `.stat-figure`
+  is sized by the length of its own figure, so an amount shrinks and is never cut.
+- **A filter bar is a `.filter-bar`**: under `sm` its selects pair up and whatever wears
+  `.filter-wide` takes a line.
+- **A panel header's action drops under the title** rather than squeeze it below 9.5rem.
 - **Every `minmax()` floor is `min(100%, Npx)`.** A bare `minmax(316px, 1fr)` cannot go
   under 316px, so on a 320px phone it pushes the whole page sideways. `<CardGrid>`,
   `<SplitGrid>`, `<FieldGrid>` and `<StatGrid>` all do this for you.
@@ -511,6 +518,7 @@ Keep it this short. Adding one is a decision, not a detail.
 | `ThemeToggle` / `ThemeSegment` | writes the theme cookie, flips `data-theme` optimistically |
 | `RailToggle` | writes the rail cookie |
 | `NavDrawer` | the mobile rail's open flag — `aria-expanded`, Escape, close on navigation |
+| `ScreenSkeleton` | `usePathname()` — it is prefetched, so only the browser knows which screen it stands in for |
 | `NotificationBell` | open/close popover, outside click, Escape |
 | `ProfileMenu` | the avatar's popover — Settings and Sign out — on the same `usePopover` hook as the bell |
 | `FilterForm` | debounced typing, instant selects, focus-preserving replace |
@@ -759,9 +767,8 @@ Gaps the screens work around today, each marked where it bites:
   prints `transactionsSubtitle()` from `lib/data/ledger.ts`, so the live list sits
   under "56 entries this month across 5 wallets" whatever the account holds. The
   `total_items` the list already returns is what it should count.
-- **The bell costs a request on every screen.** `<AppScreen>` awaits
-  `getNotifications(menus)` beside the theme cookie and hands the list down through
-  `<AppHeader>`, so each page render also reads `GET /reminders` — three reads on the
+- **The bell costs a request on every screen.** `<AppScreen>` streams it into `<AppHeader>`
+  behind a `<Suspense>`, so nothing waits for it, but each page render also reads `GET /reminders` — three reads on the
   backend (schedule, budgets, goals). A role that may not read `reminders` skips the
   call and gets an empty bell rather than a 403.
 - The sheet's impact line costs a request on every screen. `app/(app)/layout.tsx`
@@ -1299,6 +1306,16 @@ trigger, `relative` on the panel) instead of the button.
 The aura drifts on transforms alone. From a screen's third section down, panels arrive
 with the scroll (`animation-timeline: view()`), and the header's rule draws how far down
 the reader is. Both sit behind `@supports` and `prefers-reduced-motion: no-preference`.
+
+**Below `lg` most of this is off**, in the block near the end of `globals.css`: the header is
+opaque instead of blurred, the aura holds still, panels fade instead of rising and nothing is
+tied to the scroll. The drifting aura alone made a phone redraw its whole screen sixty times a
+second with nobody touching it. A new effect that loops, blurs, or animates on scroll needs an
+entry there.
+
+**A tap is answered before the API is.** `app/(app)/loading.tsx` draws `<ScreenSkeleton>`,
+which is prefetched with every link. The bell streams into the header on its own, so no screen
+waits for the reminders.
 
 The whole set is disabled under `@media (prefers-reduced-motion: reduce)` — that block is
 copied from the artboard and must not be dropped.

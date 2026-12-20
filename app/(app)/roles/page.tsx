@@ -21,8 +21,11 @@ export const generateMetadata = titled(PAGE_META.roles.title);
 
 const BASE_PATH = "/roles";
 const BUILT_IN_LOCK_NOTE = "Built-in roles cannot be deleted";
+/** Below `md` a row folds: the name and its actions, then the rest under the name. */
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_130px_150px_110px_72px] items-center gap-3.5";
+  "flex flex-wrap items-center gap-x-3 gap-y-1.5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_130px_150px_110px_72px] md:gap-3.5";
+/** Lines a folded cell up with the name: the icon tile, and the gap after it. */
+const UNDER_NAME = "max-md:ml-[44px]";
 
 export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
   const t = await getT();
@@ -55,7 +58,7 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
               label={t("Search roles")}
               placeholder={t("Search role")}
               defaultValue={query}
-              className="min-w-[220px] flex-1"
+              className="min-w-[180px] flex-1"
             />
             <FilterSubmit />
             <Link href="/roles/new" className="btn btn-primary h-[38px]">
@@ -71,7 +74,7 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
                 basePath={BASE_PATH}
                 params={params}
               />
-              <span>{t("Description")}</span>
+              <span className="max-md:hidden">{t("Description")}</span>
               <SortHeader
                 column="user_count"
                 label={t("Members")}
@@ -93,7 +96,7 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
                 basePath={BASE_PATH}
                 params={params}
               />
-              <span className="text-right">{t("Action")}</span>
+              <span className="text-right max-md:hidden">{t("Action")}</span>
             </div>
 
             <ul>
@@ -102,26 +105,26 @@ export default async function RolesPage(props: Readonly<PageProps<"/roles">>) {
                   key={role.id}
                   className={cx("panel-row row-hover", ROW_GRID)}
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3 max-md:flex-1">
                     <IconTile name={role.icon} tone="accent" dense />
                     <p className="text-row min-w-0 truncate">{role.name}</p>
                   </div>
-                  <span className="text-note text-muted truncate">
+                  <span className={cx("text-note text-muted max-md:order-2 max-md:basis-full md:truncate", UNDER_NAME)}>
                     {role.description}
                   </span>
-                  <span className="text-muted flex items-center gap-1.5 text-note tabular-nums">
+                  <span className={cx("text-muted flex items-center gap-1.5 text-note tabular-nums max-md:order-3", UNDER_NAME)}>
                     <Icon name="users" size={14} />
                     {role.members}
                   </span>
-                  <span className="text-note text-muted tabular-nums">
+                  <span className="text-note text-muted tabular-nums max-md:order-5">
                     {role.updated}
                   </span>
-                  <span>
+                  <span className="max-md:order-4">
                     <Tag variant={role.isSystem ? "accent" : "neutral"}>
                       {role.isSystem ? t("Built-in") : t("Custom")}
                     </Tag>
                   </span>
-                  <div className="flex justify-end gap-1.5">
+                  <div className="flex justify-end gap-1.5 max-md:order-1">
                     <Link
                       href={`/roles/${role.id}`}
                       className="btn btn-icon btn-row"

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { cx } from "@/lib/tone";
 
@@ -59,7 +59,10 @@ export function SplitGrid({
   );
 }
 
-/** Wide tables scroll inside their panel rather than pushing the page sideways. */
+/**
+ * Wide tables scroll inside their panel rather than pushing the page sideways.
+ * Below `md` there is nothing to scroll: each table folds its own rows there.
+ */
 export function TableScroll({
   children,
   minWidth,
@@ -69,7 +72,12 @@ export function TableScroll({
 }) {
   return (
     <div className="overflow-x-auto">
-      <div style={{ minWidth }}>{children}</div>
+      <div
+        className="md:min-w-[var(--table-min)]"
+        style={{ "--table-min": `${minWidth}px` } as CSSProperties}
+      >
+        {children}
+      </div>
     </div>
   );
 }

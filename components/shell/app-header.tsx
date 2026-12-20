@@ -1,12 +1,13 @@
 import { NavDrawer } from "@/components/shell/nav-drawer";
-import { NotificationBell } from "@/components/shell/notification-bell";
 import { ProfileMenu } from "@/components/shell/profile-menu";
 import { RailToggle } from "@/components/shell/rail-toggle";
 import { ThemeToggle } from "@/components/shell/theme-controls";
 import { OpenTransactionButton } from "@/components/ui/action-button";
 import { Icon } from "@/components/ui/icon";
+import type { ReactNode } from "react";
+
 import type { Theme } from "@/lib/preferences";
-import type { CurrencyCode, Reminder } from "@/types/ledger";
+import type { CurrencyCode } from "@/types/ledger";
 import { getT } from "@/lib/i18n/server";
 
 /** The sticky bar every screen opens with, and the controls that belong to no screen. */
@@ -16,7 +17,7 @@ export async function AppHeader({
   fullName,
   baseCurrency,
   theme,
-  notifications,
+  bell,
 }: {
   readonly title: string;
   readonly subtitle: string;
@@ -24,20 +25,21 @@ export async function AppHeader({
   /** What this account's headline totals are stated in. */
   readonly baseCurrency: CurrencyCode;
   readonly theme: Theme;
-  /** What the bell lists: the most urgent reminders, read once per screen. */
-  readonly notifications: readonly Reminder[];
+  /** The bell reads its own list, so the bar never waits for it. */
+  readonly bell: ReactNode;
 }) {
   const t = await getT();
   return (
-    <div className="mx-auto flex w-full max-w-[var(--screen-max)] flex-wrap items-center gap-2 sm:gap-3">
+    <div className="mx-auto flex w-full max-w-[var(--screen-max)] items-center gap-2 sm:gap-3">
       <NavDrawer />
       <RailToggle />
 
-      <div className="min-w-0 flex-[1_1_180px]">
+      <div className="min-w-0 flex-1">
         <h1 className="truncate text-[17px] leading-tight font-semibold tracking-[-0.025em] sm:text-[21px]">
           {title}
         </h1>
-        <p className="text-meta text-muted mt-0.5 truncate">{subtitle}</p>
+        {/* Cut to three words it says nothing, so a phone goes without. */}
+        <p className="text-meta text-muted mt-0.5 hidden truncate sm:block">{subtitle}</p>
       </div>
 
       <form
@@ -60,8 +62,11 @@ export async function AppHeader({
         {baseCurrency}
       </span>
 
-      <NotificationBell reminders={notifications} />
-      <ThemeToggle initial={theme} />
+      {bell}
+      {/* On a phone the theme is changed in Settings; the title needs the room. */}
+      <span className="hidden flex-none sm:inline-flex">
+        <ThemeToggle initial={theme} />
+      </span>
 
       <OpenTransactionButton
         label={t("Add transaction")}

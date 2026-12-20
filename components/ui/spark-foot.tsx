@@ -55,7 +55,7 @@ export function SparkFoot({ spark }: { readonly spark: Sparkline }) {
     <div
       role="img"
       aria-label={points.map((point) => `${point.title}: ${point.value}`).join(", ")}
-      className="relative -mx-[22px] mt-auto h-[52px] cursor-crosshair touch-pan-y"
+      className="relative mx-[calc(var(--stat-pad)*-1)] mt-auto h-[52px] cursor-crosshair touch-pan-y"
       onPointerMove={read}
       onPointerDown={read}
       onPointerLeave={hover.hide}

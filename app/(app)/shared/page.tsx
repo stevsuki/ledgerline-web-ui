@@ -89,7 +89,7 @@ async function InvitesPanel({ invites }: { readonly invites: readonly InviteCard
             <Avatar name={invite.title} size={34} highlight />
             <div className="min-w-0 flex-1">
               <p className="text-row truncate">{invite.title}</p>
-              <p className="text-meta text-muted mt-px truncate">{invite.meta}</p>
+              <p className="text-meta text-muted mt-px sm:truncate">{invite.meta}</p>
             </div>
             <InviteResponse inviteId={invite.id} budgetName={invite.title} />
           </li>
@@ -251,14 +251,14 @@ function BudgetHead({
         <span className="accent-glass grid size-[42px] flex-none place-items-center rounded-[var(--radius-control)]">
           <Icon name="users" size={19} />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_12rem]">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-[19px] font-semibold tracking-[-0.025em]">
               {budget.name}
             </h2>
             <Tag variant={budget.isOwner ? "accent" : "neutral"}>{budget.roleLabel}</Tag>
           </div>
-          <p className="text-meta text-muted mt-0.5 truncate">{budget.meta}</p>
+          <p className="text-meta text-muted mt-0.5 sm:truncate">{budget.meta}</p>
         </div>
         <MonthSwitch nav={budget.monthNav} />
         <div className="flex flex-none items-center gap-2">
@@ -330,6 +330,9 @@ async function CategoryList({ budget }: { readonly budget: SharedBudgetView }) {
   );
 }
 
+/** What closes a row: side by side, or stacked on a phone so the text keeps its width. */
+const ROW_END = "flex flex-none items-center gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-1.5";
+
 async function MembersPanel({ budget }: { readonly budget: SharedBudgetView }) {
   const t = await getT();
   return (
@@ -373,17 +376,19 @@ async function MembersPanel({ budget }: { readonly budget: SharedBudgetView }) {
               <p className={cx("text-row truncate", member.isInvited && "text-muted")}>
                 {member.name}
               </p>
-              <p className="text-meta text-muted mt-px truncate">{member.line}</p>
+              <p className="text-meta text-muted mt-px [overflow-wrap:anywhere] sm:truncate">{member.line}</p>
             </div>
-            <Tag variant={member.isOwner ? "accent" : "neutral"}>{member.role}</Tag>
-            {member.canRemove ? (
-              <RemoveMemberButton
-                budgetId={budget.id}
-                memberId={member.id}
-                name={member.name}
-                isInvited={member.isInvited}
-              />
-            ) : null}
+            <div className={ROW_END}>
+              <Tag variant={member.isOwner ? "accent" : "neutral"}>{member.role}</Tag>
+              {member.canRemove ? (
+                <RemoveMemberButton
+                  budgetId={budget.id}
+                  memberId={member.id}
+                  name={member.name}
+                  isInvited={member.isInvited}
+                />
+              ) : null}
+            </div>
           </li>
         ))}
       </ul>
@@ -452,25 +457,27 @@ function EntryRow({
       />
       <div className="min-w-0 flex-1">
         <p className="text-row truncate">{entry.title}</p>
-        <p className="text-meta text-muted mt-px truncate">{entry.meta}</p>
+        <p className="text-meta text-muted mt-px sm:truncate">{entry.meta}</p>
       </div>
-      <span
-        className={cx(
-          "text-row flex-none font-semibold tabular-nums",
-          entry.isContribution ? "text-income" : "text-text",
+      <div className={ROW_END}>
+        <span
+          className={cx(
+            "text-row flex-none font-semibold tabular-nums",
+            entry.isContribution ? "text-income" : "text-text",
+          )}
+        >
+          {entry.amount}
+        </span>
+        {entry.canDelete ? (
+          <RemoveEntryButton
+            budgetId={budgetId}
+            entryId={entry.id}
+            label={`${entry.title} ${entry.amount}`}
+          />
+        ) : (
+          <span aria-hidden="true" className="size-[30px] flex-none" />
         )}
-      >
-        {entry.amount}
-      </span>
-      {entry.canDelete ? (
-        <RemoveEntryButton
-          budgetId={budgetId}
-          entryId={entry.id}
-          label={`${entry.title} ${entry.amount}`}
-        />
-      ) : (
-        <span aria-hidden="true" className="size-[30px] flex-none" />
-      )}
+      </div>
     </li>
   );
 }

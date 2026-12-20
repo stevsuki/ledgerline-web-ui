@@ -49,8 +49,11 @@ const BASE_PATH = "/audit";
 /** Six filters, a reset and an export only fit one row if none of them is pinned. */
 const SELECT_CLASS = "w-full min-w-[112px] flex-1";
 
+/** Below `md` a row folds: who and when, then what, then the detail in full. */
 const ROW_GRID =
-  "grid grid-cols-[150px_minmax(0,1fr)_170px_minmax(0,1.4fr)_120px] items-center gap-3.5";
+  "flex flex-wrap items-center gap-x-3 gap-y-1.5 md:grid md:grid-cols-[150px_minmax(0,1fr)_170px_minmax(0,1.4fr)_120px] md:gap-3.5";
+/** Lines a folded cell up with the name: the avatar, and the gap after it. */
+const UNDER_NAME = "max-md:pl-[40px]";
 
 /** The backend's three severities. */
 const SEVERITY_TONE: Readonly<Record<AuditSeverity, Tone>> = {
@@ -161,7 +164,7 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
           <div className="panel-head relative flex flex-wrap items-center gap-2.5">
             <FilterForm
               action={BASE_PATH}
-              className="flex flex-1 flex-wrap items-center gap-2.5"
+              className="filter-bar flex flex-1 flex-wrap items-center gap-2.5 max-sm:basis-full"
             >
               <SearchInput
                 id="audit-search"
@@ -169,7 +172,7 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
                 label={t("Search the audit log")}
                 placeholder={t("Search actor, action or detail")}
                 defaultValue={query}
-                className="min-w-[170px] flex-[2]"
+                className="filter-wide min-w-[170px] flex-[2]"
               />
               <DateRangeField
                 // Remounting on a URL change is what resets a half-picked range.
@@ -239,7 +242,8 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
           </div>
 
           <TableScroll minWidth={940}>
-            <div className={cx("column-head-access", ROW_GRID)}>
+            {/* Nothing here sorts, so a folded table has no use for the heads. */}
+            <div className={cx("column-head-access max-md:hidden", ROW_GRID)}>
               <span>{t("Timestamp")}</span>
               <span>{t("Actor")}</span>
               <span>{t("Action")}</span>
@@ -253,11 +257,11 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
                   key={event.id}
                   className={cx("panel-row row-hover py-3", ROW_GRID)}
                 >
-                  <span className="text-muted text-note tabular-nums">
+                  <span className="text-muted text-note tabular-nums max-md:order-1">
                     {event.time}
                   </span>
 
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5 max-md:flex-1">
                     <Avatar
                       name={event.actor}
                       size={30}
@@ -271,7 +275,7 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className={cx("flex items-center gap-2 max-md:order-2 max-md:basis-full", UNDER_NAME)}>
                     <span
                       aria-hidden="true"
                       className={cx(
@@ -284,14 +288,14 @@ export default async function AuditPage(props: Readonly<PageProps<"/audit">>) {
                     </span>
                   </div>
 
-                  <div className="min-w-0">
-                    <p className="text-note truncate">{event.detail}</p>
+                  <div className={cx("min-w-0 max-md:order-3 max-md:basis-full", UNDER_NAME)}>
+                    <p className="text-note [overflow-wrap:anywhere] md:truncate">{event.detail}</p>
                     <p className="text-meta text-muted truncate">
                       {t(labelModule(event.module))}
                     </p>
                   </div>
 
-                  <span className="text-muted text-note tabular-nums">
+                  <span className={cx("text-muted text-note tabular-nums max-md:order-4", UNDER_NAME)}>
                     {event.ip}
                   </span>
                 </li>

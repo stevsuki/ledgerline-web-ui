@@ -35,8 +35,11 @@ import { useT } from "@/lib/i18n/client";
 
 type Grants = Record<string, Partial<Record<PermissionAction, boolean>>>;
 
+/** Below `md` a module folds: its name over its ticks, each with its own caption. */
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_78px_66px_66px_66px_66px_76px] items-center gap-2";
+  "grid grid-cols-6 items-center gap-2 md:grid-cols-[minmax(0,1fr)_78px_66px_66px_66px_66px_76px]";
+const CELL = "flex flex-col items-center gap-1";
+const CELL_CAPTION = "text-muted text-[10px] leading-tight capitalize md:hidden";
 
 const NEW_ROLE_IMPACT =
   "Read is granted automatically whenever you allow create, update or delete on a module.";
@@ -233,7 +236,7 @@ export function RoleForm({
 
       <Panel>
         <div className="panel-head flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-[1_1_9.5rem]">
             <h2 className="panel-title">{t("Menu permissions")}</h2>
             <p className="text-meta text-muted mt-0.5">
               {t("{granted} granted across {touched} of {count} modules", { granted, touched, count: modules.length })}</p>
@@ -251,7 +254,7 @@ export function RoleForm({
         </div>
 
         <TableScroll minWidth={760}>
-          <div className={cx("column-head-access", ROW_GRID)}>
+          <div className={cx("column-head-access max-md:hidden", ROW_GRID)}>
             <span>{t("Menu name")}</span>
             <span className="text-center">{t("Select all")}</span>
             {PERMISSION_ACTIONS.map((action) => (
@@ -273,27 +276,32 @@ export function RoleForm({
                   ROW_GRID,
                 )}
               >
-                <div className="flex min-w-0 items-center gap-[11px]">
+                <div className="flex min-w-0 items-center gap-[11px] max-md:col-span-6 max-md:pb-1">
                   <Icon name={entry.icon} size={15} className="text-muted" />
                   <span className="truncate text-[13px]">{t(entry.label)}</span>
                 </div>
 
-                <CheckCell
-                  checked={allOn}
-                  label={t(allOn ? "Clear all on {label}" : "Select all on {label}", {
-                    label: t(entry.label),
-                  })}
-                  onToggle={() => toggleRow(entry)}
-                />
+                <div className={CELL}>
+                  <CheckCell
+                    checked={allOn}
+                    label={t(allOn ? "Clear all on {label}" : "Select all on {label}", {
+                      label: t(entry.label),
+                    })}
+                    onToggle={() => toggleRow(entry)}
+                  />
+                  <span aria-hidden="true" className={CELL_CAPTION}>{t("All")}</span>
+                </div>
 
                 {/* Every menu offers every action. */}
                 {PERMISSION_ACTIONS.map((action) => (
-                  <CheckCell
-                    key={action}
-                    checked={Boolean(row[action])}
-                    label={`${t(action)} ${t(entry.label)}`}
-                    onToggle={() => toggleCell(entry.id, action)}
-                  />
+                  <div key={action} className={CELL}>
+                    <CheckCell
+                      checked={Boolean(row[action])}
+                      label={`${t(action)} ${t(entry.label)}`}
+                      onToggle={() => toggleCell(entry.id, action)}
+                    />
+                    <span aria-hidden="true" className={CELL_CAPTION}>{t(action)}</span>
+                  </div>
                 ))}
               </div>
             );

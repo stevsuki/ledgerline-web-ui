@@ -123,13 +123,13 @@ export function DateRangeField({
       <button
         ref={triggerRef}
         type="button"
-        className="input text-muted flex h-[38px] w-auto max-w-[172px] items-center gap-[9px]"
+        className="input text-muted flex h-[38px] w-auto max-w-[172px] items-center gap-[9px] max-sm:w-full max-sm:max-w-none"
         aria-expanded={isOpen}
         aria-controls={panelId}
         onClick={() => setOpen((previous) => !previous)}
       >
         <Icon name="calendar" size={15} />
-        <span className="text-text text-row truncate">
+        <span className="text-text text-row truncate pointer-coarse:text-[16px]">
           {formatRangeChip(t, draft, todayIso, t(FALLBACK_LABEL))}
         </span>
         {/* No chevron in the sprite — the app turns the arrow, as pagination does. */}

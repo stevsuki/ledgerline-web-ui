@@ -28,6 +28,9 @@ function headAlign(meta: string | undefined): string {
   return meta ? "items-start" : "items-center";
 }
 
+/** The width a title keeps: an action that would squeeze it further drops under it. */
+const HEAD_TEXT = "min-w-0 flex-[1_1_9.5rem]";
+
 type PanelHeaderProps = {
   readonly title: string;
   readonly subtitle?: string;
@@ -45,12 +48,12 @@ export function PanelHeader({
   return (
     <div
       className={cx(
-        "flex justify-between gap-3",
+        "flex flex-wrap justify-between gap-3",
         headAlign(subtitle),
         plain ? "panel-pad-x pt-6" : "panel-head",
       )}
     >
-      <div className="min-w-0 flex-1">
+      <div className={HEAD_TEXT}>
         <h2 className="panel-title">{title}</h2>
         {subtitle ? (
           <p className="text-meta text-muted mt-0.5">{subtitle}</p>
@@ -83,8 +86,8 @@ export function SectionPanel({
 }) {
   return (
     <Panel className={cx("panel-pad", className)}>
-      <div className={cx("flex justify-between gap-3", headAlign(description))}>
-        <div className="min-w-0 flex-1">
+      <div className={cx("flex flex-wrap justify-between gap-3", headAlign(description))}>
+        <div className={HEAD_TEXT}>
           <h2 id={titleId} className="panel-title">
             {title}
           </h2>

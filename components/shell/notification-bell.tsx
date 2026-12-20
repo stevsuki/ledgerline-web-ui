@@ -18,7 +18,7 @@ export function NotificationBell({
   const { isOpen, toggle, close, containerRef, panelId } = usePopover();
 
   return (
-    <div ref={containerRef} className="relative flex-none">
+    <div ref={containerRef} className="flex-none sm:relative">
       <button
         type="button"
         className="btn btn-secondary btn-icon relative"
@@ -39,7 +39,7 @@ export function NotificationBell({
       {isOpen ? (
         <div
           id={panelId}
-          className="overlay-surface animate-rise absolute top-11 right-0 z-60 w-[min(330px,calc(100vw-2rem))]"
+          className="overlay-surface animate-rise absolute inset-x-4 top-full z-60 mt-1 sm:inset-x-auto sm:top-11 sm:right-0 sm:mt-0 sm:w-[330px]"
         >
           <div className="border-divider flex items-center justify-between border-b px-3.5 py-3">
             <span className="font-[family-name:var(--font-heading)] text-[11px] font-semibold tracking-[0.1em] uppercase">{t("Reminders")}</span>

@@ -211,6 +211,7 @@ export const INDONESIAN: Readonly<Record<string, string>> = {
   "{label} budget removed": "Anggaran {label} dihapus",
   "Edit budget": "Ubah anggaran",
   "Saving…": "Menyimpan…",
+  "Loading…": "Memuat…",
   "Save changes": "Simpan perubahan",
   "Cancel": "Batal",
   "Removing…": "Menghapus…",

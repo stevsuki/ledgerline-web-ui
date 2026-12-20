@@ -37,8 +37,11 @@ import { titled } from "@/lib/i18n/metadata";
 export const generateMetadata = titled(PAGE_META.users.title);
 
 const BASE_PATH = "/users";
+/** Below `md` a row folds: the name and its actions, then the rest under the name. */
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_130px_150px_110px_72px] items-center gap-3.5";
+  "flex flex-wrap items-center gap-x-3 gap-y-1.5 md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_130px_150px_110px_72px] md:gap-3.5";
+/** Lines a folded cell up with the name: the avatar, and the gap after it. */
+const UNDER_NAME = "max-md:ml-[46px]";
 
 /** The built-in role that may reach everything, so its tag carries the accent. */
 const ELEVATED_ROLE = "Admin";
@@ -75,7 +78,7 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
           <Panel>
             <FilterForm
               action={BASE_PATH}
-              className="panel-head flex flex-wrap items-center gap-3"
+              className="filter-bar panel-head flex flex-wrap items-center gap-3"
             >
               <SearchInput
                 id="user-search"
@@ -83,7 +86,7 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
                 label={t("Search users")}
                 placeholder={t("Search name or email")}
                 defaultValue={query}
-                className="min-w-[220px] flex-1"
+                className="filter-wide min-w-[220px] flex-1"
               />
               <FilterSelect
                 id="user-filter-role"
@@ -139,8 +142,8 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
                   basePath={BASE_PATH}
                   params={params}
                 />
-                <span>{t("Status")}</span>
-                <span className="text-right">{t("Action")}</span>
+                <span className="max-md:hidden">{t("Status")}</span>
+                <span className="text-right max-md:hidden">{t("Action")}</span>
               </div>
 
               <ul>
@@ -149,17 +152,17 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
                     key={user.id}
                     className={cx("panel-row row-hover py-3", ROW_GRID)}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-3 max-md:flex-1">
                       <Avatar
                         name={user.name}
                         highlight={user.role === ELEVATED_ROLE}
                       />
                       <p className="text-row min-w-0 truncate">{user.name}</p>
                     </div>
-                    <span className="text-note text-muted truncate">
+                    <span className={cx("text-note text-muted truncate max-md:order-2 max-md:basis-full", UNDER_NAME)}>
                       {user.email}
                     </span>
-                    <span>
+                    <span className={cx("max-md:order-3", UNDER_NAME)}>
                       <Tag
                         variant={
                           user.role === ELEVATED_ROLE ? "accent" : "neutral"
@@ -168,11 +171,13 @@ export default async function UsersPage(props: Readonly<PageProps<"/users">>) {
                         {user.role}
                       </Tag>
                     </span>
-                    <span className="text-note text-muted tabular-nums">
+                    <span className={cx("text-note text-muted tabular-nums max-md:order-5 max-md:basis-full", UNDER_NAME)}>
                       {user.updated}
                     </span>
-                    <StatusCell status={user.status} />
-                    <div className="flex justify-end gap-1.5">
+                    <span className="max-md:order-4">
+                      <StatusCell status={user.status} />
+                    </span>
+                    <div className="flex justify-end gap-1.5 max-md:order-1">
                       <EditUserButton user={user} />
                       <RemoveUserButton user={user} />
                     </div>

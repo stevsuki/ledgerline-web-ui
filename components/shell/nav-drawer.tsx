@@ -19,9 +19,14 @@ export function NavDrawer() {
   // Whether it is out is `data-nav` on the shell, as the docked width is `data-rail`.
   useEffect(() => {
     const shell = document.getElementById(SHELL_ID);
-    if (shell) {
-      shell.dataset.nav = isOpen ? "open" : "closed";
+    if (!shell || !isOpen) {
+      return;
     }
+    shell.dataset.nav = "open";
+    // Also on the way out: the header goes with its screen, the drawer does not.
+    return () => {
+      shell.dataset.nav = "closed";
+    };
   }, [isOpen]);
 
   useEffect(() => {

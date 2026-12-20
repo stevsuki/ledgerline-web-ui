@@ -792,13 +792,14 @@ function entryHint(t: Translate, hasEntry: boolean): string {
  * makes the two that are not read as a short list rather than a warning.
  */
 export async function getSetupChecklist(
-  recent: RecentTransactions,
+  recentRead: Promise<RecentTransactions>,
 ): Promise<SetupChecklist> {
   const t = await getT();
   const accessToken = await requireAccessToken();
-  const [categories, wallets] = await Promise.all([
+  const [categories, wallets, recent] = await Promise.all([
     listCategories(accessToken),
     fetchWalletOptions(accessToken),
+    recentRead,
   ]);
 
   // A read that failed is not a step left undone. Rather than tell an account

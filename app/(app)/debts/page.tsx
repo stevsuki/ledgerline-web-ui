@@ -91,7 +91,7 @@ async function DebtCardPanel({ card }: { readonly card: DebtCard }) {
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[14.5px] font-semibold">{card.counterparty}</h3>
-          <p className="text-meta text-muted mt-px truncate">{card.meta}</p>
+          <p className="text-meta text-muted mt-px sm:truncate">{card.meta}</p>
         </div>
         <span className={cx("text-meta flex-none font-semibold", TEXT_TONE[card.statusTone])}>{card.status}</span>
       </div>
@@ -105,7 +105,7 @@ async function DebtCardPanel({ card }: { readonly card: DebtCard }) {
       <p className="text-meta text-muted mt-1.5 tabular-nums">
         {t("{paid} paid · {percent}%", { paid: card.paid, percent: card.percent })}
       </p>
-      {card.note ? <p className="text-meta text-muted mt-1 truncate">{card.note}</p> : null}
+      {card.note ? <p className="text-meta text-muted mt-1 sm:truncate">{card.note}</p> : null}
 
       <DebtCardActions card={card} />
     </Panel>
@@ -118,7 +118,7 @@ async function SettledRow({ card }: { readonly card: DebtCard }) {
     <li className="panel-row flex items-center gap-3 py-3.5">
       <div className="min-w-0 flex-1">
         <p className="text-row truncate">{card.counterparty}</p>
-        <p className="text-meta text-muted mt-px truncate">
+        <p className="text-meta text-muted mt-px sm:truncate">
           {`${card.direction === "payable" ? t("Borrowed") : t("Lent")} · ${card.meta}`}
         </p>
       </div>

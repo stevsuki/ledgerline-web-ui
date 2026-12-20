@@ -68,7 +68,7 @@ async function GoalCardPanel({ card }: { readonly card: GoalCard }) {
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[14.5px] font-semibold">{card.name}</h2>
-          <p className="text-meta text-muted mt-px truncate">
+          <p className="text-meta text-muted mt-px sm:truncate">
             {card.deadline}
             {card.wallet ? ` · ${card.wallet}` : null}
           </p>
