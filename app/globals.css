@@ -210,6 +210,17 @@ html[data-theme="light"] {
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Tailwind's own is half of `currentColor`, which an older Safari cannot mix. */
+  ::placeholder {
+    color: color-mix(in srgb, var(--color-text) 50%, transparent);
+  }
+
+  /* Safari draws a search box of its own, white ground and all. */
+  input[type="search"] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   :focus {
     outline: none;
   }
@@ -364,14 +375,28 @@ html[data-theme="light"] {
     width: 34px;
     height: 34px;
     flex: none;
-    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-    background: color-mix(in srgb, currentColor 9%, transparent);
+    border: 1px solid var(--color-divider);
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
     border-radius: var(--radius-tile);
   }
 
+  /* Its own ink cannot be let down without a real mix, so an older phone gets the text's. */
+  @supports (color: color-mix(in srgb, red, red)) {
+    .icon-tile {
+      border-color: color-mix(in srgb, currentColor 22%, transparent);
+      background: color-mix(in srgb, currentColor 9%, transparent);
+    }
+  }
+
   .icon-tile-hue {
-    color: color-mix(in srgb, var(--hue, var(--color-accent)) 78%, var(--color-text));
+    color: var(--hue, var(--color-accent));
     background: color-mix(in srgb, var(--hue, var(--color-accent)) 18%, transparent);
+  }
+
+  @supports (color: color-mix(in srgb, red, red)) {
+    .icon-tile-hue {
+      color: color-mix(in srgb, var(--hue, var(--color-accent)) 78%, var(--color-text));
+    }
   }
 
   .icon-tile-sm {
@@ -1126,12 +1151,18 @@ html[data-theme="light"] {
 
   /* Each screen's icon wears the hue the screen is lit in, inked enough to read on white. */
   .rail-icon {
-    --hue-ink: color-mix(in srgb, var(--hue) 78%, var(--color-text));
+    --hue-ink: var(--hue);
     display: grid;
     flex: none;
     transition:
       color 0.2s ease,
       transform 0.4s var(--ease-settle);
+  }
+
+  @supports (color: color-mix(in srgb, red, red)) {
+    .rail-icon {
+      --hue-ink: color-mix(in srgb, var(--hue) 78%, var(--color-text));
+    }
   }
 
   .rail-item:hover .rail-icon {
@@ -1653,27 +1684,38 @@ html[data-theme="light"] {
     white-space: nowrap;
   }
 
-  .rolling-digit {
-    display: inline-block;
-    height: 1lh;
-    overflow: clip;
-    vertical-align: top;
-  }
-
+  /* The digit itself, standing still: all a browser without `lh` is asked to draw. */
   .rolling-reel {
-    display: block;
-    white-space: pre;
     font-variant-numeric: tabular-nums;
-    transform: translateY(calc(var(--digit) * -1lh));
-    transition: transform 0.9s var(--ease-settle);
-    animation: ll-roll 0.9s var(--ease-settle) backwards;
-    animation-delay: calc(
-      var(--enter, 0ms) + var(--place, 0ms) + var(--reel) * 30ms
-    );
+    counter-reset: digit var(--digit);
   }
 
   .rolling-reel::before {
-    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+    content: counter(digit);
+  }
+
+  @supports (height: 1lh) and (overflow: clip) {
+    .rolling-digit {
+      display: inline-block;
+      height: 1lh;
+      overflow: clip;
+      vertical-align: top;
+    }
+
+    .rolling-reel {
+      display: block;
+      white-space: pre;
+      transform: translateY(calc(var(--digit) * -1lh));
+      transition: transform 0.9s var(--ease-settle);
+      animation: ll-roll 0.9s var(--ease-settle) backwards;
+      animation-delay: calc(
+        var(--enter, 0ms) + var(--place, 0ms) + var(--reel) * 30ms
+      );
+    }
+
+    .rolling-reel::before {
+      content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+    }
   }
 
   .rolling-mark::before {
@@ -1811,11 +1853,8 @@ html[data-theme="light"] {
     line-height: 1.2;
     letter-spacing: -0.03em;
     overflow-wrap: anywhere;
-    background: linear-gradient(
-      100deg,
-      var(--color-text) 30%,
-      color-mix(in srgb, var(--hue) 85%, var(--color-text))
-    );
+    background: linear-gradient(100deg, var(--color-text) 30%, var(--hue));
+    -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
@@ -2252,40 +2291,16 @@ html[data-theme="light"] {
 }
 
 /*
- * view transitions — One screen handing over to the next. The header holds
- * still above both, and the rail's highlight travels to the link that was hit.
+ * One screen handing over to the next, while the header holds still. Plain
+ * animations, not <ViewTransition>: WebKit 27 crashed the tab on navigations
+ * that ran one.
  */
-
-.app-header {
-  view-transition-name: app-header;
+.screen-enter {
+  animation: ll-screen-in 0.46s var(--ease-settle) backwards;
 }
 
-::view-transition-group(app-header) {
-  z-index: 10;
-}
-
-::view-transition-group(*) {
-  animation-duration: 0.22s;
-}
-
-::view-transition-old(.screen-out) {
-  animation: ll-screen-out 0.16s ease-in both;
-}
-
-::view-transition-new(.screen-in) {
-  animation: ll-screen-in 0.46s var(--ease-settle) both;
-}
-
-::view-transition-group(.rail-slide) {
-  animation-duration: 0.36s;
-  animation-timing-function: var(--ease-settle);
-}
-
-@keyframes ll-screen-out {
-  to {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
+.rail-active {
+  animation: ll-fade 0.24s ease backwards;
 }
 
 @keyframes ll-screen-in {
@@ -2393,12 +2408,9 @@ html[data-theme="light"] {
     display: none;
   }
 
-  ::view-transition-old(.screen-out) {
-    animation: ll-fade 0.1s ease reverse both;
-  }
-
-  ::view-transition-new(.screen-in) {
-    animation: ll-fade 0.2s ease both;
+  /* The panels fade in by themselves. */
+  .screen-enter {
+    animation: none;
   }
 }
 
@@ -2488,13 +2500,20 @@ html[data-theme="light"] {
 
   /* A figure is never cut: it is set as large as its own length allows. */
   .stat-figure {
-    font-size: min(20px, calc(100cqi / (var(--figure-chars) * 0.6)));
+    /* Without container units: half the screen, less its gutters and the card's own. */
+    font-size: min(20px, calc((50vw - 52px) / (var(--figure-chars) * 0.64)));
     white-space: nowrap;
   }
 
-  @container (width > 220px) {
+  @supports (width: 1cqi) {
     .stat-figure {
-      font-size: min(28px, calc(100cqi / (var(--figure-chars) * 0.6)));
+      font-size: min(20px, calc(100cqi / (var(--figure-chars) * 0.64)));
+    }
+
+    @container (width > 220px) {
+      .stat-figure {
+        font-size: min(28px, calc(100cqi / (var(--figure-chars) * 0.64)));
+      }
     }
   }
 
@@ -2525,10 +2544,6 @@ html[data-theme="light"] {
 }
 
 /* The theme spreads from the button that changed it; `revealTheme` draws the circle. */
-html[data-revealing] .app-header {
-  view-transition-name: none;
-}
-
 html[data-revealing]::view-transition-old(root),
 html[data-revealing]::view-transition-new(root) {
   animation: none;

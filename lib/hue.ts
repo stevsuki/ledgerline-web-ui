@@ -36,8 +36,12 @@ const HUE_BY_SEGMENT: ReadonlyMap<string, RampStep> = new Map(
   Object.entries(HUE_BY_PAGE),
 );
 
+/** The channels ride along for `scripts/postcss-legacy-alpha.cjs`, which cannot see a `style`. */
 export function hueStyle(hue: RampStep): CSSProperties {
-  return { "--hue": `var(--color-${hue})` } as CSSProperties;
+  return {
+    "--hue": `var(--color-${hue})`,
+    "--hue-rgb": `var(--ll-${hue}-rgb)`,
+  } as CSSProperties;
 }
 
 export function pageHue(page: PageKey): CSSProperties {

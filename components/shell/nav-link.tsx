@@ -2,7 +2,6 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ViewTransition } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { pathHue } from "@/lib/hue";
@@ -46,12 +45,7 @@ export function NavLink({
       className="rail-item"
       style={pathHue(href)}
     >
-      {/* One highlight for the whole rail: it travels to whichever link is current. */}
-      {isCurrent ? (
-        <ViewTransition name="rail-active" share="rail-slide" default="none">
-          <span aria-hidden="true" className="rail-active" />
-        </ViewTransition>
-      ) : null}
+      {isCurrent ? <span aria-hidden="true" className="rail-active" /> : null}
       <span className="rail-icon">
         <Icon name={icon} size={17} />
       </span>

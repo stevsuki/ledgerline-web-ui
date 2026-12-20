@@ -9,6 +9,13 @@
     "lint": "eslint",
     "icons": "node scripts/build-icon-catalogue.mjs"
   },
+  "browserslist": [
+    "chrome 105",
+    "edge 105",
+    "firefox 111",
+    "safari 15.4",
+    "ios_saf 15.4"
+  ],
   "dependencies": {
     "next": "16.4.6",
     "qrcode": "^1.5.4",

@@ -1313,6 +1313,18 @@ tied to the scroll. The drifting aura alone made a phone redraw its whole screen
 second with nobody touching it. A new effect that loops, blurs, or animates on scroll needs an
 entry there.
 
+**The floor is Safari 15.4** (`browserslist` in `package.json`): an iPhone 7 stops at iOS 15.8.
+That list is what makes Next compile the JavaScript down; without it one unknown keyword stops
+every script on the page. For the CSS, `scripts/postcss-legacy-alpha.cjs` turns each
+`color-mix(in srgb, <colour> N%, transparent)` into `rgb(… / N%)` at build, so keep writing the
+mix. What it cannot rewrite — a mix of `currentColor`, or of two solid colours — needs a plain
+value first and the mix inside `@supports`, and so does anything newer than 15.4: `lh`, `cqi`,
+`overflow: clip` where the layout depends on it. A colour set from a `style` attribute must
+set its `-rgb` channels too, as `hueStyle` and `tintStyle` do.
+
+**Screens change with a CSS animation, never React's `<ViewTransition>`.** WebKit 27 crashed
+the tab on navigations that ran one. Only `revealTheme` still calls `startViewTransition`.
+
 **A tap is answered before the API is.** `app/(app)/loading.tsx` draws `<ScreenSkeleton>`,
 which is prefetched with every link. The bell streams into the header on its own, so no screen
 waits for the reminders.

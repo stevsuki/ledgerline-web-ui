@@ -72,10 +72,23 @@ export function paintStyle(color: ColorKey): CSSProperties | undefined {
   return isHexColor(color) ? { backgroundColor: color } : undefined;
 }
 
-/** A card washed in a stored colour: the `--tint` that `.panel-tinted` reads. */
+/** `#8c9eff` as `140 158 255`, the form `rgb(… / 10%)` takes. */
+function hexChannels(hex: HexColor): string {
+  return [1, 3, 5]
+    .map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+    .join(" ");
+}
+
+/**
+ * A card washed in a stored colour: the `--tint` that `.panel-tinted` reads, and
+ * its channels, which `scripts/postcss-legacy-alpha.cjs` cannot see in a `style`.
+ */
 export function tintStyle(color: ColorKey): CSSProperties {
-  const tint = isHexColor(color) ? color : `var(--color-${color})`;
-  return { "--tint": tint } as CSSProperties;
+  const isHex = isHexColor(color);
+  return {
+    "--tint": isHex ? color : `var(--color-${color})`,
+    "--tint-rgb": isHex ? hexChannels(color) : `var(--ll-${color}-rgb)`,
+  } as CSSProperties;
 }
 
 /** The same pair for an SVG mark, where the edge is a stroke. */

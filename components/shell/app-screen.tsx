@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Suspense, ViewTransition, type CSSProperties, type ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 
 import { AppHeader } from "@/components/shell/app-header";
 import { NotificationBell } from "@/components/shell/notification-bell";
@@ -93,16 +93,14 @@ export async function AppScreen({
       </header>
 
       {/* The column scrolls, not this element, so both edges agree with the header. */}
-      {/* Fires when one screen replaces another, never when a filter changes this one. */}
-      <ViewTransition enter="screen-in" exit="screen-out" default="none">
-        <main
-          style={screenStyle}
-          className="screen-gutter flex-1 pt-5 pb-16 sm:pt-[30px] sm:pb-20"
-        >
-          {isPreview ? <PreviewBanner /> : null}
-          {children}
-        </main>
-      </ViewTransition>
+      {/* `screen-enter` plays when one screen replaces another, never when a filter changes this one. */}
+      <main
+        style={screenStyle}
+        className="screen-enter screen-gutter flex-1 pt-5 pb-16 sm:pt-[30px] sm:pb-20"
+      >
+        {isPreview ? <PreviewBanner /> : null}
+        {children}
+      </main>
     </>
   );
 }

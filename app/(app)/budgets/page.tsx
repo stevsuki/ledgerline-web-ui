@@ -185,13 +185,19 @@ async function BudgetCard({ budget }: { readonly budget: BudgetRow }) {
       )}
       style={budget.color === null ? undefined : tintStyle(budget.color)}
     >
-      <div className="flex items-center gap-3">
+      {/* On a phone the status drops under the name, so neither squeezes the other. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex">
         <IconTile name={budget.icon} tone={budget.tone} dense />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-sm font-semibold">{budget.label}</h3>
           <p className="text-meta text-muted mt-px">{budget.meta}</p>
         </div>
-        <Tag variant={budget.isOver ? "accent" : "neutral"}>{budget.status}</Tag>
+        <Tag
+          variant={budget.isOver ? "accent" : "neutral"}
+          className="max-sm:order-last max-sm:col-start-2 max-sm:justify-self-start"
+        >
+          {budget.status}
+        </Tag>
         <BudgetEditButton budget={budget} />
       </div>
 
