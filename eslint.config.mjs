@@ -17,6 +17,9 @@ const eslintConfig = defineConfig([
     // read from, not source we own — its bundled runtime is vendor output and
     // linting it only produces noise. See AGENTS.md section 1.
     "Ledgerline/**",
+
+    // The OCR engine, copied out of node_modules by `npm run ocr-assets`.
+    "public/ocr/**",
   ]),
 ]);
 

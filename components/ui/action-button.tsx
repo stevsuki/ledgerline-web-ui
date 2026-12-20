@@ -105,3 +105,22 @@ export function TransferButton({
     </button>
   );
 }
+
+/** Opens the same sheet with the receipt camera already running. */
+export function OpenScanButton({
+  children,
+  label,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly label: string;
+  readonly className: string;
+}) {
+  const { openScan } = useAppChrome();
+
+  return (
+    <button type="button" aria-label={label} title={label} className={className} onClick={openScan}>
+      {children}
+    </button>
+  );
+}

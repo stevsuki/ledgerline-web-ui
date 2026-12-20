@@ -22,7 +22,7 @@ import type { TransactionDraft, TransferDraft } from "@/types/ledger";
  * a blank id is a new record already filled in; one with an id is a correction.
  */
 export type LedgerSheetTarget =
-  | { readonly kind: "entry"; readonly draft: TransactionDraft | null }
+  | { readonly kind: "entry"; readonly draft: TransactionDraft | null; readonly isScan?: boolean }
   | { readonly kind: "transfer"; readonly draft: TransferDraft | null };
 
 type AppChrome = {
@@ -33,6 +33,8 @@ type AppChrome = {
    * pencil can correct.
    */
   readonly openTransaction: (draft?: TransactionDraft) => void;
+  /** The blank form with the receipt camera already open. */
+  readonly openScan: () => void;
   /** The same sheet, opened on a transfer between two wallets. */
   readonly openTransfer: (draft?: TransferDraft) => void;
   readonly closeSheet: () => void;
@@ -69,6 +71,10 @@ export function AppChromeProvider({
     setSheet({ kind: "entry", draft: draft ?? null });
   }, []);
 
+  const openScan = useCallback(() => {
+    setSheet({ kind: "entry", draft: null, isScan: true });
+  }, []);
+
   const openTransfer = useCallback((draft?: TransferDraft) => {
     setSheet({ kind: "transfer", draft: draft ?? null });
   }, []);
@@ -76,8 +82,8 @@ export function AppChromeProvider({
   const closeSheet = useCallback(() => setSheet(null), []);
 
   const value = useMemo(
-    () => ({ showToast, openTransaction, openTransfer, closeSheet, sheet }),
-    [showToast, openTransaction, openTransfer, closeSheet, sheet],
+    () => ({ showToast, openTransaction, openScan, openTransfer, closeSheet, sheet }),
+    [showToast, openTransaction, openScan, openTransfer, closeSheet, sheet],
   );
 
   return (

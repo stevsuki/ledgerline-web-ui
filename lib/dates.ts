@@ -50,6 +50,11 @@ export function todayInJakarta(): string {
 }
 
 /** The Jakarta calendar day an API timestamp fell on; "" when it is unreadable. */
+/** Whether a day falls in the month the ledger opens on. */
+export function isThisMonth(isoDay: string): boolean {
+  return isoDay.slice(0, 7) === todayInJakarta().slice(0, 7);
+}
+
 export function isoDayOf(timestamp: string): string {
   const parsed = new Date(timestamp);
   return Number.isNaN(parsed.getTime()) ? "" : JAKARTA_DAY.format(parsed);

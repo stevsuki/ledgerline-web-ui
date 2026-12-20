@@ -2,7 +2,7 @@ import { NavDrawer } from "@/components/shell/nav-drawer";
 import { ProfileMenu } from "@/components/shell/profile-menu";
 import { RailToggle } from "@/components/shell/rail-toggle";
 import { ThemeToggle } from "@/components/shell/theme-controls";
-import { OpenTransactionButton } from "@/components/ui/action-button";
+import { OpenScanButton, OpenTransactionButton } from "@/components/ui/action-button";
 import { Icon } from "@/components/ui/icon";
 import type { ReactNode } from "react";
 
@@ -67,6 +67,14 @@ export async function AppHeader({
       <span className="hidden flex-none sm:inline-flex">
         <ThemeToggle initial={theme} />
       </span>
+
+      <OpenScanButton
+        label={t("Scan a receipt")}
+        className="btn btn-secondary btn-icon min-h-[38px] flex-none lg:w-auto lg:px-[15px]"
+      >
+        <Icon name="scan" size={15} />
+        <span className="hidden lg:inline">{t("Scan a receipt")}</span>
+      </OpenScanButton>
 
       <OpenTransactionButton
         label={t("Add transaction")}

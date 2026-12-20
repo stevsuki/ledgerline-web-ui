@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 
 import { FormBanner } from "@/components/auth/form-feedback";
 import {
@@ -9,10 +9,14 @@ import {
   type LedgerSheetTarget,
 } from "@/components/shell/app-chrome";
 import { EntryFields } from "@/components/transactions/entry-fields";
+import { ReceiptScan } from "@/components/transactions/receipt-scan";
 import { TransferFields } from "@/components/transactions/transfer-fields";
 import { SlideOver } from "@/components/ui/slide-over";
 import { useFormSave } from "@/components/ui/use-form-save";
-import { formatDayHeading, isoDayOf } from "@/lib/dates";
+import { formatDayHeading, formatShortDate, isThisMonth, isoDayOf } from "@/lib/dates";
+import { formatFigure } from "@/lib/format";
+import { hintReceiptAction } from "@/lib/receipts/actions";
+import type { ReceiptReading } from "@/lib/receipts/parse";
 import {
   deleteTransactionAction,
   saveTransactionAction,
@@ -90,6 +94,8 @@ type SheetProps = {
   readonly frequent: readonly FrequentEntry[];
   /** Category name → how full that budget is, for the impact line. */
   readonly budgetWidths: Readonly<Record<string, string>>;
+  /** Whether a receipt may be sent on to the outside AI. */
+  readonly canAskAi: boolean;
 };
 
 /** Mounted per opening, so nothing typed or refused last time is still in it. */
@@ -145,6 +151,28 @@ function openingMode(target: LedgerSheetTarget): SheetMode {
   return target.kind === "transfer" ? "transfer" : (target.draft?.type ?? "expense");
 }
 
+/** What is typed in the form right now, so a refill keeps what it has no answer for. */
+function typedDraft(form: HTMLFormElement | null): TransactionDraft {
+  const data = form ? new FormData(form) : new FormData();
+  const text = (key: string): string => {
+    const value = data.get(key);
+    return typeof value === "string" ? value : "";
+  };
+  return {
+    ...BLANK_ENTRY,
+    categoryId: text("category_id"),
+    walletId: text("wallet_id"),
+    amount: text("amount"),
+    name: text("name"),
+    note: text("note"),
+    date: text("date"),
+    time: text("time"),
+  };
+}
+
+/** Receipts are in rupiah, and an entry is written in its wallet's currency. */
+const RECEIPT_CURRENCY = "IDR";
+
 function saveLabel(t: Translate, isEdit: boolean, isPending: boolean, save: string): string {
   if (isPending) {
     return t("Saving…");
@@ -165,6 +193,7 @@ function LedgerSheet({
   wallets,
   frequent,
   budgetWidths,
+  canAskAi,
 }: SheetProps & { readonly target: LedgerSheetTarget }) {
   const t = useT();
   const { closeSheet, showToast } = useAppChrome();
@@ -175,8 +204,13 @@ function LedgerSheet({
     target.kind === "entry" ? (target.draft ?? BLANK_ENTRY) : BLANK_ENTRY,
   );
   const [pickedId, setPickedId] = useState("");
+  const [recordedAs, setRecordedAs] = useState("");
+  const [receiptDay, setReceiptDay] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const fills = useRef(0);
   const [removeError, setRemoveError] = useState("");
   const [isRemoving, startRemoving] = useTransition();
+  const [, startHinting] = useTransition();
 
   const isTransfer = mode === "transfer";
   const words = isTransfer ? TRANSFER_WORDS : ENTRY_WORDS;
@@ -201,7 +235,53 @@ function LedgerSheet({
   function logAgain(choice: FrequentEntry) {
     setEntry(choice.draft);
     setPickedId(choice.id);
+    setRecordedAs("");
+    setReceiptDay("");
     chooseMode(choice.draft.type);
+  }
+
+  /** Puts a draft in the form. The key is what makes the fields take it. */
+  function refill(draft: TransactionDraft) {
+    fills.current += 1;
+    setEntry(draft);
+    setPickedId(`receipt-${fills.current}`);
+  }
+
+  function fillFromReceipt(reading: ReceiptReading) {
+    const typed = typedDraft(formRef.current);
+    const chosen = wallets.find((option) => option.id === typed.walletId);
+    const wallet =
+      chosen?.currency === RECEIPT_CURRENCY
+        ? chosen
+        : wallets.find((option) => option.currency === RECEIPT_CURRENCY);
+    const hasTotal = wallet !== undefined && reading.total !== null;
+    const filled: TransactionDraft = {
+      ...typed,
+      walletId: hasTotal ? wallet.id : typed.walletId,
+      amount: hasTotal && reading.total !== null
+        ? formatFigure(reading.total, RECEIPT_CURRENCY)
+        : typed.amount,
+      name: reading.merchant ?? typed.name,
+      note: typed.note || t("From a receipt"),
+      date: reading.date ?? typed.date,
+    };
+    clear();
+    setRecordedAs("");
+    setReceiptDay(reading.date ?? "");
+    refill(filled);
+
+    const fill = fills.current;
+    startHinting(async () => {
+      const hints = await hintReceiptAction(filled.walletId, reading).catch(() => null);
+      // Something else filled the form while this was being asked.
+      if (!hints || fills.current !== fill) {
+        return;
+      }
+      setRecordedAs(hints.recordedAs);
+      if (hints.categoryId) {
+        refill({ ...typedDraft(formRef.current), categoryId: hints.categoryId });
+      }
+    });
   }
 
   /** The sheet stays open until the delete answers, so a refusal has somewhere to show. */
@@ -286,6 +366,26 @@ function LedgerSheet({
         </div>
       )}
 
+      {target.draft === null && mode === "expense" ? (
+        <ReceiptScan
+          canAskAi={canAskAi}
+          startsOpen={target.kind === "entry" && target.isScan === true}
+          onRead={fillFromReceipt}
+        />
+      ) : null}
+      {receiptDay && !isThisMonth(receiptDay) && mode === "expense" ? (
+        <FormBanner
+          tone="warning"
+          message={t("This receipt is dated {day}, so it is filed there and not in this month's list. Change the date if that was misread.", { day: formatShortDate(t, receiptDay) })}
+        />
+      ) : null}
+      {recordedAs && mode === "expense" ? (
+        <FormBanner
+          tone="warning"
+          message={t("{name} is already recorded for the same day and amount. Save only if this is another purchase.", { name: recordedAs })}
+        />
+      ) : null}
+
       {target.draft === null && !isTransfer && frequent.length > 0 ? (
         <FrequentEntries
           entries={frequent}
@@ -294,7 +394,7 @@ function LedgerSheet({
         />
       ) : null}
 
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form ref={formRef} id={formId} onSubmit={submit} className="flex flex-col gap-4">
         {lacksSecondWallet ? (
           <p className="text-muted text-[13px]">{t("A transfer runs between two wallets, and there is only one so far.")}{" "}
             <Link href="/wallets" className="text-accent" onClick={closeSheet}>{t("Add another")}</Link>{" "}{t("to move money between them.")}</p>
@@ -310,7 +410,7 @@ function LedgerSheet({
         ) : null}
 
         {mode === "transfer" ? null : (
-          // Keyed on the shortcut, so picking one refills every field.
+          // Keyed on the shortcut or receipt, so either one refills every field.
           <EntryFields
             key={pickedId}
             kind={mode}

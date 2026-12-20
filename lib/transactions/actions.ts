@@ -15,7 +15,7 @@ import {
   type AuthFormState,
 } from "@/lib/auth/form-state";
 import { requireAccessToken } from "@/lib/auth/session";
-import { stampOf } from "@/lib/dates";
+import { formatShortDate, isThisMonth, stampOf } from "@/lib/dates";
 import { parseFigure } from "@/lib/format";
 import { parseCurrency } from "@/lib/wallet-fields";
 import type { CategoryKind } from "@/types/ledger";
@@ -113,7 +113,15 @@ export async function saveTransactionAction(
   }
 
   revalidatePath(ROOT_PATH, "layout");
-  return noticeState(id ? t("Transaction updated") : t("Transaction saved"));
+  if (id) {
+    return noticeState(t("Transaction updated"));
+  }
+  // The list opens on this month, where an older entry would seem not to have been saved.
+  return noticeState(
+    isThisMonth(date)
+      ? t("Transaction saved")
+      : t("Transaction saved under {day}", { day: formatShortDate(t, date) }),
+  );
 }
 
 /**

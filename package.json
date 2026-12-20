@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "npm run ocr-assets",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "icons": "node scripts/build-icon-catalogue.mjs"
+    "icons": "node scripts/build-icon-catalogue.mjs",
+    "ocr-assets": "node scripts/copy-ocr-assets.mjs"
   },
   "browserslist": [
     "chrome 105",
@@ -20,10 +22,12 @@
     "next": "16.4.6",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@tesseract.js-data/ind": "^1.0.0",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",

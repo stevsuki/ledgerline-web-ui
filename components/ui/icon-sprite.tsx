@@ -53,6 +53,7 @@ export const ICON_NAMES = [
   "chart-donut",
   "chart-ranked",
   "chart-strip",
+  "scan",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -223,6 +224,9 @@ export function IconSprite() {
         </symbol>
         <symbol id="i-chart-ranked" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M7 11h8" /><path d="M7 16h3" /><path d="M7 6h12" />
+        </symbol>
+        <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h8M7 12h10M7 16h6" />
         </symbol>
         <symbol id="i-chart-strip" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <rect width="20" height="10" x="2" y="7" rx="2" /><path d="M12 7v10" /><path d="M17 7v10" />

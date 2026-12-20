@@ -8,6 +8,7 @@ import { TransactionSlideOver } from "@/components/shell/transaction-slide-over"
 import { getBudgets } from "@/lib/data/budgets";
 import { getTransactionComposer } from "@/lib/data/transactions";
 import { SHELL_ID } from "@/lib/nav";
+import { hasGroqKey } from "@/lib/receipts/groq";
 import { requireProfile } from "@/lib/auth/session";
 import { RAIL_COOKIE, parseRailOpen } from "@/lib/preferences";
 
@@ -56,6 +57,7 @@ export default async function AppLayout({
         wallets={composer.wallets}
         frequent={composer.frequent}
         budgetWidths={budgetWidths}
+        canAskAi={hasGroqKey()}
       />
     </AppChromeProvider>
   );

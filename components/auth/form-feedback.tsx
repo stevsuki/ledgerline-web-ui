@@ -5,13 +5,18 @@ import { cx } from "@/lib/tone";
 
 /** The one line an auth card says back to the person filling it in. */
 
-export type BannerTone = "error" | "notice";
+/** A warning is something to check; an error is something that did not happen. */
+export type BannerTone = "error" | "warning" | "notice";
 
 const BANNER: Readonly<
   Record<BannerTone, { readonly className: string; readonly icon: IconName }>
 > = {
   error: {
     className: "border-expense/40 bg-expense/10 text-expense",
+    icon: "warn",
+  },
+  warning: {
+    className: "border-warn/40 bg-warn/10 text-warn",
     icon: "warn",
   },
   notice: {
@@ -31,7 +36,7 @@ export function FormBanner({
 
   return (
     <p
-      role={tone === "error" ? "alert" : "status"}
+      role={tone === "notice" ? "status" : "alert"}
       className={cx(
         "text-note flex items-start gap-2 rounded-[var(--radius-control)] border px-3.5 py-2.5",
         style.className,

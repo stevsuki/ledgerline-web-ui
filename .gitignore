@@ -10,6 +10,9 @@
 !.yarn/releases
 !.yarn/versions
 
+# copied out of node_modules by `npm run ocr-assets`
+/public/ocr/
+
 # testing
 /coverage
 
